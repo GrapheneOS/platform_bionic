@@ -402,6 +402,10 @@ static bool CheckLoadMallocDebug(char** options) {
 
 // Initializes memory allocation framework once per process.
 void MallocInitImpl(libc_globals* globals) {
+#if defined(BOTH_H_MALLOC_AND_SCUDO)
+  InitNativeAllocatorDispatch(globals);
+#endif
+
   char prop[PROP_VALUE_MAX];
   char* options = prop;
 

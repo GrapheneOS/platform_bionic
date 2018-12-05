@@ -46,12 +46,25 @@
 #include "bionic/pthread_internal.h"
 #include "libc_init_common.h"
 
+#include "async_safe/log.h"
 #include "private/bionic_elf_tls.h"
 #include "private/bionic_globals.h"
 #include "platform/bionic/macros.h"
 #include "private/bionic_ssp.h"
 #include "private/bionic_tls.h"
 #include "private/KernelArgumentBlock.h"
+#include "sys/system_properties.h"
+#include "sysprop_helpers.h"
+
+static bool is_debuggable_build() {
+#ifdef IS_DEBUGGABLE_BUILD
+    return true;
+#else
+    return false;
+#endif
+}
+
+extern "C" const char* __gnu_basename(const char* path);
 
 extern "C" {
   extern void netdClientInit(void);
@@ -86,12 +99,30 @@ static void init_prog_id(libc_globals* globals) {
   exe_path[readlink_res] = '\0';
 
   int prog_id = 0;
+  int flags = 0;
 
 #define IS(prog) (!strcmp(exe_path, prog))
 
 #undef IS
 
+  if (is_debuggable_build()) {
+    const char* basename = __gnu_basename(exe_path);
+    static const char propName[] = "persist.device_config.memory_safety_native.hardened_malloc.mode_override.process.";
+    char sysprop_name[512];
+    char sysprop_value[PROP_VALUE_MAX] = {};
+    async_safe_format_buffer(sysprop_name, sizeof(sysprop_name), "%s%s", propName,
+                             basename);
+    get_property_value(sysprop_name, sysprop_value, sizeof(sysprop_value));
+    if (strcmp("disabled", sysprop_value) == 0) {
+      flags = GLOBAL_FLAG_DISABLE_HARDENED_MALLOC;
+    } else if (strcmp("enabled", sysprop_value) == 0) {
+      prog_id = 0;
+      flags = 0;
+    }
+  }
+
   // libc_globals struct is write-protected
+  globals->flags = flags;
   globals->prog_id = prog_id;
 }
 

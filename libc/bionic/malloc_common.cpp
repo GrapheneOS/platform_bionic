@@ -35,11 +35,13 @@
 // is set to a non-zero value.
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #include <platform/bionic/malloc.h>
 #include <private/ScopedMutexLock.h>
+#include "private/android_filesystem_config.h"
 #include <private/bionic_config.h>
 #include <private/bionic_defs.h>
 
@@ -417,9 +419,125 @@ static constexpr MallocDispatch __libc_malloc_default_dispatch __attribute__((un
     Malloc(malloc_info),
 };
 
+#if defined(BOTH_H_MALLOC_AND_SCUDO)
+
+#define ScudoMalloc(function)  scudo_ ## function
+
+static constexpr MallocDispatch __scudo_malloc_dispatch __attribute__((unused)) = {
+    ScudoMalloc(calloc),
+    ScudoMalloc(free),
+    ScudoMalloc(free_sized),
+    ScudoMalloc(free_aligned_sized),
+    ScudoMalloc(mallinfo),
+    ScudoMalloc(malloc),
+    ScudoMalloc(malloc_usable_size),
+    ScudoMalloc(memalign),
+    ScudoMalloc(posix_memalign),
+  #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
+    ScudoMalloc(pvalloc),
+  #endif
+    ScudoMalloc(realloc),
+    ScudoMalloc(reallocarray),
+  #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
+    ScudoMalloc(valloc),
+  #endif
+    ScudoMalloc(malloc_iterate),
+    ScudoMalloc(malloc_disable),
+    ScudoMalloc(malloc_enable),
+    ScudoMalloc(mallopt),
+    ScudoMalloc(aligned_alloc),
+    ScudoMalloc(malloc_info),
+};
+
+static const MallocDispatch* native_allocator_dispatch;
+
+#if defined(IS_DEBUGGABLE_BUILD) && defined(__aarch64__)
+static bool is_VA_39_bit() {
+  size_t size = 1L << 40;
+  void* addr = mmap(nullptr, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (addr == MAP_FAILED) {
+    return true;
+  }
+  munmap(addr, size);
+  return false;
+}
+#endif
+
+static bool is_hardened_malloc_disabled_via_proc_attr() {
+  if (getuid() < AID_APP_START) {
+    // this method of disabling hardened_malloc is used only for unprivileged app processes
+    return false;
+  }
+
+  int fd = open("/proc/self/attr/grapheneos_flags", O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    async_safe_format_log(ANDROID_LOG_WARN, "malloc_common", "unable to open grapheneos_flags: %#m");
+    return false;
+  }
+  char buf[32]{};
+  ssize_t rc = TEMP_FAILURE_RETRY(read(fd, buf, sizeof(buf)));
+  bool res = false;
+  if (rc > 0) {
+    uint64_t flags = 0;
+    if (sscanf(buf, "%" PRIx64, &flags) == 1) {
+      const uint64_t FLAG_DISABLE_HARDENED_MALLOC = 1 << 10;
+      res = flags & FLAG_DISABLE_HARDENED_MALLOC;
+    } else {
+      async_safe_format_log(ANDROID_LOG_WARN, "malloc_common", "unable to sscanf grapheneos_flags");
+    }
+  } else {
+    async_safe_format_log(ANDROID_LOG_WARN, "malloc_common", "unable to read grapheneos_flags");
+  }
+  close(fd);
+  return res;
+}
+
+void InitNativeAllocatorDispatch(libc_globals* globals) {
+  bool hardened_impl = true;
+#if defined(IS_DEBUGGABLE_BUILD) && defined(__aarch64__)
+  hardened_impl = !is_VA_39_bit();
+#endif
+
+  int prog_id = 0;
+#if !defined(LIBC_STATIC)
+  prog_id = get_prog_id();
+#endif
+  switch (prog_id) {
+    default: {
+      if (hardened_impl) {
+        if (globals->flags & GLOBAL_FLAG_DISABLE_HARDENED_MALLOC) {
+          hardened_impl = false;
+        } else if (getenv("USE_HARDENED_MALLOC") == nullptr) {
+          hardened_impl = getenv("DISABLE_HARDENED_MALLOC") == nullptr;
+          if (hardened_impl) {
+            hardened_impl = !is_hardened_malloc_disabled_via_proc_attr();
+          }
+        }
+      }
+    }
+  }
+
+  const MallocDispatch* table = hardened_impl ?
+    &__libc_malloc_default_dispatch :
+    &__scudo_malloc_dispatch;
+
+  if (!hardened_impl) {
+    async_safe_format_log(ANDROID_LOG_INFO, "malloc_common", "using scudo instead of hardened_malloc");
+    globals->current_dispatch_table = &__scudo_malloc_dispatch;
+    globals->default_dispatch_table = &__scudo_malloc_dispatch;
+  }
+
+  native_allocator_dispatch = table;
+}
+
+const MallocDispatch* NativeAllocatorDispatch() {
+  return native_allocator_dispatch;
+}
+#else
 const MallocDispatch* NativeAllocatorDispatch() {
   return &__libc_malloc_default_dispatch;
 }
+#endif
 
 #if !defined(LIBC_STATIC)
 void MallocInitImpl(libc_globals* globals);
@@ -432,6 +550,10 @@ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 __LIBC_HIDDEN__ void __libc_init_malloc(libc_globals* globals) {
 #if !defined(LIBC_STATIC)
   MallocInitImpl(globals);
+#else
+#if defined(BOTH_H_MALLOC_AND_SCUDO)
+  InitNativeAllocatorDispatch(globals);
+#endif
 #endif
   const char* value = getenv("MALLOC_USE_APP_DEFAULTS");
   if (value == nullptr || value[0] == '\0') {

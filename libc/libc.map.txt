@@ -425,6 +425,7 @@ LIBC {
     get_nprocs;
     get_nprocs_conf;
     get_phys_pages;
+    get_prog_id;
     getaddrinfo;
     getauxval;
     getc;

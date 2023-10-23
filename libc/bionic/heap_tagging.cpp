@@ -36,6 +36,8 @@
 #include <sys/auxv.h>
 #include <sys/prctl.h>
 
+extern "C" void h_malloc_disable_memory_tagging();
+
 extern "C" void scudo_malloc_disable_memory_tagging();
 extern "C" void scudo_malloc_set_track_allocation_stacks(int);
 
@@ -76,11 +78,16 @@ void SetDefaultHeapTaggingLevel() {
     };
   });
 
-#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
+
   switch (heap_tagging_level) {
     case M_HEAP_TAGGING_LEVEL_TBI:
     case M_HEAP_TAGGING_LEVEL_NONE:
+#if defined(USE_SCUDO)
       scudo_malloc_disable_memory_tagging();
+#endif
+#if defined(USE_H_MALLOC)
+      h_malloc_disable_memory_tagging();
+#endif
       break;
     case M_HEAP_TAGGING_LEVEL_SYNC:
       maybe_set_memtag_track_allocations(true);
@@ -88,7 +95,7 @@ void SetDefaultHeapTaggingLevel() {
     default:
       break;
   }
-#endif  // USE_SCUDO
+
 #endif  // aarch64
 }
 
@@ -137,6 +144,9 @@ bool SetHeapTaggingLevel(HeapTaggingLevel tag_level) {
       }
 #if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
       scudo_malloc_disable_memory_tagging();
+#endif
+#if defined(USE_H_MALLOC)
+      h_malloc_disable_memory_tagging();
 #endif
       break;
     case M_HEAP_TAGGING_LEVEL_TBI:

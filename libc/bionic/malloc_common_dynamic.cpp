@@ -405,8 +405,6 @@ void MallocInitImpl(libc_globals* globals) {
   char prop[PROP_VALUE_MAX];
   char* options = prop;
 
-  MaybeInitGwpAsanFromLibc(globals);
-
   // Used by debuggerd handler code.
   __libc_shared_globals()->android_mallopt_func = android_mallopt;
 

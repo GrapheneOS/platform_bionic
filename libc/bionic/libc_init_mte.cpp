@@ -107,6 +107,22 @@ static HeapTaggingLevel __get_memtag_level_from_note(const ElfW(Phdr) * phdr_sta
   }
 }
 
+static bool starts_with(const char* s, const char* prefix) {
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
+
+static bool is_debuggable_build() {
+#ifdef IS_DEBUGGABLE_BUILD
+  return true;
+#else
+  return false;
+#endif
+}
+
+static bool is_memtag_incompatible_vendor_prog(const char* progname) {
+  return false;
+}
+
 struct EnvironmentMemtagSetting {
   HeapTaggingLevel level = M_HEAP_TAGGING_LEVEL_NONE;
   bool no_track_malloc_stacks = false;
@@ -124,6 +140,23 @@ static EnvironmentMemtagSetting get_environment_memtag_setting() {
 
   const char* progname = __libc_shared_globals()->init_progname;
   if (progname == nullptr) return env;
+
+  const bool is_vendor_prog = starts_with(progname, "/vendor/") || starts_with(progname, "/apex/com.google.");
+  const bool is_debug_build = is_debuggable_build();
+  if (is_vendor_prog) {
+    bool apply_override = !is_memtag_incompatible_vendor_prog(progname);
+    if (apply_override) {
+        env.level = M_HEAP_TAGGING_LEVEL_ASYNC;
+        env.no_track_malloc_stacks = true;
+    } else if (!is_debug_build) {
+        return env;
+     }
+  }
+
+  if (!is_debug_build) {
+      // ignore heap memory tagging setting overrides on user builds
+      return env;
+  }
 
   const char* basename = __gnu_basename(progname);
 
@@ -148,11 +181,11 @@ static EnvironmentMemtagSetting get_environment_memtag_setting() {
   }
 
   if (strcmp("sync", options_str) == 0) {
-    env.level = M_HEAP_TAGGING_LEVEL_SYNC;
+    env = {.level = M_HEAP_TAGGING_LEVEL_SYNC};
   } else if (strcmp("async", options_str) == 0) {
-    env.level = M_HEAP_TAGGING_LEVEL_ASYNC;
+    env = {.level = M_HEAP_TAGGING_LEVEL_ASYNC};
   } else if (strcmp("off", options_str) == 0) {
-    env.level = M_HEAP_TAGGING_LEVEL_TBI;
+    env = {.level = M_HEAP_TAGGING_LEVEL_TBI};
   } else if (extras == nullptr) {
     // Unrecognized mode without separator: treat it as extras with default mode.
     extras = options_str;

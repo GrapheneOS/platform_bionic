@@ -208,3 +208,11 @@ void* je_reallocarray(void* old_mem, size_t item_count, size_t item_size) {
   }
   return je_realloc(old_mem, new_size);
 }
+
+void je_free_sized(void* ptr, size_t) {
+  return je_free(ptr);
+}
+
+void je_free_aligned_sized(void* ptr, size_t, size_t) {
+  return je_free(ptr);
+}

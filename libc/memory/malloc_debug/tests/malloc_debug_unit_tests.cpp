@@ -62,6 +62,8 @@ void debug_finalize();
 
 void* debug_malloc(size_t);
 void debug_free(void*);
+void debug_free_sized(void*, size_t);
+void debug_free_aligned_sized(void*, size_t, size_t);
 void* debug_calloc(size_t, size_t);
 void* debug_realloc(void*, size_t);
 void* debug_reallocarray(void*, size_t, size_t);
@@ -157,6 +159,8 @@ class MallocDebugTest : public ::testing::Test {
 MallocDispatch MallocDebugTest::dispatch = {
     calloc,
     free,
+    free_sized,
+    free_aligned_sized,
     mallinfo,
     malloc,
     malloc_usable_size,
@@ -254,6 +258,16 @@ void VerifyAllocCalls(bool all_options) {
     ASSERT_EQ(0xeb, pointer[i]);
   }
   debug_free(pointer);
+
+  // Verify debug_free_sized.
+  pointer = reinterpret_cast<uint8_t*>(debug_malloc(alloc_size));
+  ASSERT_TRUE(pointer != nullptr);
+  debug_free_sized(pointer, alloc_size);
+
+  // Verify debug_free_aligned_sized.
+  pointer = reinterpret_cast<uint8_t*>(debug_memalign(128, alloc_size));
+  ASSERT_TRUE(pointer != nullptr);
+  debug_free_aligned_sized(pointer, 128, alloc_size);
 
   // Verify debug_calloc.
   pointer = reinterpret_cast<uint8_t*>(debug_calloc(1, alloc_size));

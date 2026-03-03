@@ -86,12 +86,24 @@ extern "C" void free(void* mem) {
   }
 }
 
-extern "C" void free_sized(void* mem, size_t) {
-  free(mem);
+extern "C" void free_sized(void* mem, size_t size) {
+  auto dispatch_table = GetDispatchTable();
+  mem = MaybeUntagAndCheckPointer(mem);
+  if (__predict_false(dispatch_table != nullptr)) {
+    dispatch_table->free_sized(mem, size);
+  } else {
+    Malloc(free_sized)(mem, size);
+  }
 }
 
-extern "C" void free_aligned_sized(void* mem, size_t, size_t) {
-  free(mem);
+extern "C" void free_aligned_sized(void* mem, size_t align, size_t size) {
+  auto dispatch_table = GetDispatchTable();
+  mem = MaybeUntagAndCheckPointer(mem);
+  if (__predict_false(dispatch_table != nullptr)) {
+    dispatch_table->free_aligned_sized(mem, align, size);
+  } else {
+    Malloc(free_aligned_sized)(mem, align, size);
+  }
 }
 
 extern "C" struct mallinfo mallinfo() {
@@ -336,12 +348,22 @@ extern "C" int __sanitizer_malloc_info(int, FILE*) {
   errno = ENOTSUP;
   return -1;
 }
+
+extern "C" void __sanitizer_free_sized(void* ptr, size_t) {
+  __sanitizer_free(ptr);
+}
+
+extern "C" void __sanitizer_free_aligned_sized(void* ptr, size_t, size_t) {
+  __sanitizer_free(ptr);
+}
 #endif
 // =============================================================================
 
 static constexpr MallocDispatch __libc_malloc_default_dispatch __attribute__((unused)) = {
     Malloc(calloc),
     Malloc(free),
+    Malloc(free_sized),
+    Malloc(free_aligned_sized),
     Malloc(mallinfo),
     Malloc(malloc),
     Malloc(malloc_usable_size),

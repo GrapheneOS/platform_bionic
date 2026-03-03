@@ -39,6 +39,8 @@ __BEGIN_DECLS
 void* scudo_aligned_alloc(size_t, size_t);
 void* scudo_calloc(size_t, size_t);
 void scudo_free(void*);
+void scudo_free_sized(void*, size_t);
+void scudo_free_aligned_sized(void*, size_t, size_t);
 struct mallinfo scudo_mallinfo();
 void* scudo_malloc(size_t);
 int scudo_malloc_info(int, FILE*);

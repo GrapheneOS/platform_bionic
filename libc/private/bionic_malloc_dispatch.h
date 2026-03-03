@@ -38,6 +38,8 @@
 // Entry in malloc dispatch table.
 typedef void* (*MallocCalloc)(size_t, size_t);
 typedef void (*MallocFree)(void*);
+typedef void (*MallocFreeSized)(void*, size_t);
+typedef void (*MallocFreeAlignedSized)(void*, size_t, size_t);
 typedef struct mallinfo (*MallocMallinfo)();
 typedef void* (*MallocMalloc)(size_t);
 typedef int (*MallocMallocInfo)(int, FILE*);
@@ -60,6 +62,8 @@ typedef void* (*MallocValloc)(size_t);
 struct MallocDispatch {
   MallocCalloc calloc;
   MallocFree free;
+  MallocFreeSized free_sized;
+  MallocFreeAlignedSized free_aligned_sized;
   MallocMallinfo mallinfo;
   MallocMalloc malloc;
   MallocMallocUsableSize malloc_usable_size;

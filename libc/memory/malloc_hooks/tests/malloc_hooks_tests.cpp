@@ -262,6 +262,42 @@ TEST_F(MallocHooksTest, DISABLED_free_hook) {
   EXPECT_TRUE(void_arg_ != nullptr) << "The free hook was called with a nullptr.";
 }
 
+TEST_F(MallocHooksTest, free_sized_hook) {
+  RunTest("*.DISABLED_free_sized_hook");
+}
+
+TEST_F(MallocHooksTest, DISABLED_free_sized_hook) {
+  Init();
+  ASSERT_TRUE(__free_hook != nullptr);
+  __free_hook = test_free_hook;
+
+  void* ptr = malloc(1024);
+  ASSERT_TRUE(ptr != nullptr);
+  free_sized(ptr, 1024);
+  write(0, ptr, 0);
+
+  EXPECT_TRUE(free_hook_called_) << "The free hook was not called.";
+  EXPECT_TRUE(void_arg_ != nullptr) << "The free hook was called with a nullptr.";
+}
+
+TEST_F(MallocHooksTest, free_aligned_sized_hook) {
+  RunTest("*.DISABLED_free_aligned_sized_hook");
+}
+
+TEST_F(MallocHooksTest, DISABLED_free_aligned_sized_hook) {
+  Init();
+  ASSERT_TRUE(__free_hook != nullptr);
+  __free_hook = test_free_hook;
+
+  void* ptr = memalign(128, 1024);
+  ASSERT_TRUE(ptr != nullptr);
+  free_aligned_sized(ptr, 128, 1024);
+  write(0, ptr, 0);
+
+  EXPECT_TRUE(free_hook_called_) << "The free hook was not called.";
+  EXPECT_TRUE(void_arg_ != nullptr) << "The free hook was called with a nullptr.";
+}
+
 TEST_F(MallocHooksTest, realloc_hook) {
   RunTest("*.DISABLED_realloc_hook");
 }

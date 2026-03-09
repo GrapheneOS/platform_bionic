@@ -13,7 +13,7 @@ LIBC {
     __ctype_get_mb_cur_max;
     __cxa_atexit;
     __cxa_finalize;
-    __cxa_thread_atexit_impl; # introduced=23
+    __cxa_thread_atexit_impl;
     __dn_comp;
     __dn_count_labels;
     __dn_skipname;
@@ -21,32 +21,32 @@ LIBC {
     __errno;
     __exit; # arm x86
     __fadvise64; # x86
-    __fbufsize; # introduced=23
+    __fbufsize;
     __fcntl64; # arm x86
     __FD_CLR_chk;
     __FD_ISSET_chk;
     __FD_SET_chk;
     __fgets_chk;
-    __flbf; # introduced=23
+    __flbf;
     __fp_nquery;
     __fp_query;
     __fpclassify;
     __fpclassifyd;
     __fpclassifyf;
     __fpclassifyl;
-    __fpending; # introduced=23
-    __fpurge; # introduced=23
-    __freadable; # introduced=23
-    __fsetlocking; # introduced=23
+    __fpending;
+    __fpurge;
+    __freadable;
+    __fsetlocking;
     __fstatfs64; # arm x86
-    __fwritable; # introduced=23
+    __fwritable;
     __get_h_errno;
     __getcpu; # arm x86
     __getcwd; # arm x86
     __getpid; # arm x86
     __getpriority; # arm x86
-    __gnu_basename; # introduced=23
-    __gnu_strerror_r; # introduced=23
+    __gnu_basename;
+    __gnu_strerror_r;
     __hostalias;
     __ioctl; # arm x86
     __isfinite;
@@ -68,34 +68,34 @@ LIBC {
     __llseek; # arm x86
     __loc_aton;
     __loc_ntoa;
-    __memchr_chk; # introduced=23
+    __memchr_chk;
     __memcpy_chk;
     __memmove_chk;
-    __memrchr_chk; # introduced=23
+    __memrchr_chk;
     __memset_chk;
     __mmap2; # arm x86
-    __ns_format_ttl; # arm x86 introduced=22
-    __ns_get16; # arm x86 introduced=22
-    __ns_get32; # arm x86 introduced=22
-    __ns_initparse; # arm x86 introduced=22
-    __ns_makecanon; # arm x86 introduced=22
-    __ns_msg_getflag; # arm x86 introduced=22
-    __ns_name_compress; # arm x86 introduced=22
-    __ns_name_ntol; # arm x86 introduced=22
-    __ns_name_ntop; # arm x86 introduced=22
-    __ns_name_pack; # arm x86 introduced=22
-    __ns_name_pton; # arm x86 introduced=22
-    __ns_name_rollback; # arm x86 introduced=22
-    __ns_name_skip; # arm x86 introduced=22
-    __ns_name_uncompress; # arm x86 introduced=22
-    __ns_name_unpack; # arm x86 introduced=22
-    __ns_parserr; # arm x86 introduced=22
-    __ns_put16; # arm x86 introduced=22
-    __ns_put32; # arm x86 introduced=22
-    __ns_samename; # arm x86 introduced=22
-    __ns_skiprr; # arm x86 introduced=22
-    __ns_sprintrr; # arm x86 introduced=22
-    __ns_sprintrrf; # arm x86 introduced=22
+    __ns_format_ttl; # arm x86
+    __ns_get16; # arm x86
+    __ns_get32; # arm x86
+    __ns_initparse; # arm x86
+    __ns_makecanon; # arm x86
+    __ns_msg_getflag; # arm x86
+    __ns_name_compress; # arm x86
+    __ns_name_ntol; # arm x86
+    __ns_name_ntop; # arm x86
+    __ns_name_pack; # arm x86
+    __ns_name_pton; # arm x86
+    __ns_name_rollback; # arm x86
+    __ns_name_skip; # arm x86
+    __ns_name_uncompress; # arm x86
+    __ns_name_unpack; # arm x86
+    __ns_parserr; # arm x86
+    __ns_put16; # arm x86
+    __ns_put32; # arm x86
+    __ns_samename; # arm x86
+    __ns_skiprr; # arm x86
+    __ns_sprintrr; # arm x86
+    __ns_sprintrrf; # arm x86
     __open_2;
     __openat; # arm x86
     __openat_2;
@@ -112,12 +112,12 @@ LIBC {
     __p_time;
     __p_type;
     __p_type_syms; # var
-    __poll_chk; # introduced=23
+    __poll_chk;
     __ppoll; # arm x86
-    __ppoll_chk; # introduced=23
+    __ppoll_chk;
     __ppoll64_chk; # introduced=28
-    __pread64_chk; # introduced=23
-    __pread_chk; # introduced=23
+    __pread64_chk;
+    __pread_chk;
     __progname; # var
     __pselect6; # arm x86
     __pthread_cleanup_pop;
@@ -126,11 +126,11 @@ LIBC {
     __putlong;
     __putshort;
     __read_chk;
-    __readlink_chk; # introduced=23
-    __readlinkat_chk; # introduced=23
+    __readlink_chk;
+    __readlinkat_chk;
     __reboot; # arm x86
     __recvfrom_chk;
-    __register_atfork; # introduced=23
+    __register_atfork;
     __res_close;
     __res_dnok;
     __res_hnok;
@@ -187,7 +187,7 @@ LIBC {
     __sym_ntop;
     __sym_ntos;
     __sym_ston;
-    __system_property_area_serial; # introduced=23
+    __system_property_area_serial;
     __system_property_find;
     __system_property_find_nth;
     __system_property_foreach;
@@ -207,7 +207,7 @@ LIBC {
     _ctype_; # var
     _Exit;
     _exit;
-    _flushlbf; # introduced=23
+    _flushlbf;
     _getlong;
     _getshort;
     _longjmp;
@@ -267,9 +267,9 @@ LIBC {
     chroot;
     clearenv;
     clearerr;
-    clearerr_unlocked; # introduced=23
+    clearerr_unlocked;
     clock;
-    clock_getcpuclockid; # introduced=23
+    clock_getcpuclockid;
     clock_getres;
     clock_gettime;
     clock_nanosleep;
@@ -312,11 +312,11 @@ LIBC {
     epoll_wait;
     erand48;
     err;
-    error; # introduced=23
-    error_at_line; # introduced=23
-    error_message_count; # var introduced=23
-    error_one_per_line; # var introduced=23
-    error_print_progname; # var introduced=23
+    error;
+    error_at_line;
+    error_message_count; # var
+    error_one_per_line; # var
+    error_print_progname; # var
     errx;
     ether_aton;
     ether_aton_r;
@@ -348,9 +348,9 @@ LIBC {
     fdopendir;
     fdprintf; # arm x86 versioned=28
     feof;
-    feof_unlocked; # introduced=23
+    feof_unlocked;
     ferror;
-    ferror_unlocked; # introduced=23
+    ferror_unlocked;
     fflush;
     ffs;
     fgetc;
@@ -364,11 +364,11 @@ LIBC {
     flistxattr;
     flock;
     flockfile;
-    fmemopen; # introduced=23
+    fmemopen;
     fnmatch;
     fopen;
     fork;
-    forkpty; # introduced=23
+    forkpty;
     fpathconf;
     fprintf;
     fpurge;
@@ -419,10 +419,10 @@ LIBC {
     fwrite;
     fwscanf;
     gai_strerror;
-    get_avphys_pages; # introduced=23
-    get_nprocs; # introduced=23
-    get_nprocs_conf; # introduced=23
-    get_phys_pages; # introduced=23
+    get_avphys_pages;
+    get_nprocs;
+    get_nprocs_conf;
+    get_phys_pages;
     getaddrinfo;
     getauxval;
     getc;
@@ -440,10 +440,10 @@ LIBC {
     getgrouplist;
     getgroups;
     gethostbyaddr;
-    gethostbyaddr_r; # introduced=23
+    gethostbyaddr_r;
     gethostbyname;
     gethostbyname2;
-    gethostbyname2_r; # introduced=23
+    gethostbyname2_r;
     gethostbyname_r;
     gethostent;
     gethostname;
@@ -595,7 +595,7 @@ LIBC {
     klogctl;
     labs;
     lchown;
-    lcong48; # introduced=23
+    lcong48;
     ldexp;
     ldiv;
     lfind;
@@ -612,7 +612,7 @@ LIBC {
     localtime64; # arm x86
     localtime64_r; # arm x86
     localtime_r;
-    login_tty; # introduced=23
+    login_tty;
     longjmp;
     lrand48;
     lremovexattr;
@@ -625,7 +625,7 @@ LIBC {
     madvise;
     mallinfo;
     malloc;
-    malloc_info; # introduced=23
+    malloc_info;
     malloc_usable_size;
     mbrlen;
     mbrtoc16;
@@ -643,7 +643,7 @@ LIBC {
     memcpy;
     memmem;
     memmove;
-    mempcpy; # introduced=23
+    mempcpy;
     memrchr;
     memset;
     mincore;
@@ -651,17 +651,17 @@ LIBC {
     mkdirat;
     mkdtemp;
     mkfifo;
-    mkfifoat; # introduced=23
+    mkfifoat;
     mknod;
     mknodat;
-    mkostemp; # introduced=23
-    mkostemp64; # introduced=23
-    mkostemps; # introduced=23
-    mkostemps64; # introduced=23
+    mkostemp;
+    mkostemp64;
+    mkostemps;
+    mkostemps64;
     mkstemp;
     mkstemp64;
     mkstemps;
-    mkstemps64; # introduced=23
+    mkstemps64;
     mktemp;
     mktime;
     mktime64; # arm x86
@@ -683,40 +683,40 @@ LIBC {
     nftw64;
     nice;
     nrand48;
-    ns_format_ttl; # arm64 x86_64 riscv64 introduced=22
-    ns_get16; # arm64 x86_64 riscv64 introduced=22
-    ns_get32; # arm64 x86_64 riscv64 introduced=22
-    ns_initparse; # arm64 x86_64 riscv64 introduced=22
-    ns_makecanon; # arm64 x86_64 riscv64 introduced=22
-    ns_msg_getflag; # arm64 x86_64 riscv64 introduced=22
-    ns_name_compress; # arm64 x86_64 riscv64 introduced=22
-    ns_name_ntol; # arm64 x86_64 riscv64 introduced=22
-    ns_name_ntop; # arm64 x86_64 riscv64 introduced=22
-    ns_name_pack; # arm64 x86_64 riscv64 introduced=22
-    ns_name_pton; # arm64 x86_64 riscv64 introduced=22
-    ns_name_rollback; # arm64 x86_64 riscv64 introduced=22
-    ns_name_skip; # arm64 x86_64 riscv64 introduced=22
-    ns_name_uncompress; # arm64 x86_64 riscv64 introduced=22
-    ns_name_unpack; # arm64 x86_64 riscv64 introduced=22
-    ns_parserr; # arm64 x86_64 riscv64 introduced=22
-    ns_put16; # arm64 x86_64 riscv64 introduced=22
-    ns_put32; # arm64 x86_64 riscv64 introduced=22
-    ns_samename; # arm64 x86_64 riscv64 introduced=22
-    ns_skiprr; # arm64 x86_64 riscv64 introduced=22
-    ns_sprintrr; # arm64 x86_64 riscv64 introduced=22
-    ns_sprintrrf; # arm64 x86_64 riscv64 introduced=22
+    ns_format_ttl; # arm64 x86_64 riscv64
+    ns_get16; # arm64 x86_64 riscv64
+    ns_get32; # arm64 x86_64 riscv64
+    ns_initparse; # arm64 x86_64 riscv64
+    ns_makecanon; # arm64 x86_64 riscv64
+    ns_msg_getflag; # arm64 x86_64 riscv64
+    ns_name_compress; # arm64 x86_64 riscv64
+    ns_name_ntol; # arm64 x86_64 riscv64
+    ns_name_ntop; # arm64 x86_64 riscv64
+    ns_name_pack; # arm64 x86_64 riscv64
+    ns_name_pton; # arm64 x86_64 riscv64
+    ns_name_rollback; # arm64 x86_64 riscv64
+    ns_name_skip; # arm64 x86_64 riscv64
+    ns_name_uncompress; # arm64 x86_64 riscv64
+    ns_name_unpack; # arm64 x86_64 riscv64
+    ns_parserr; # arm64 x86_64 riscv64
+    ns_put16; # arm64 x86_64 riscv64
+    ns_put32; # arm64 x86_64 riscv64
+    ns_samename; # arm64 x86_64 riscv64
+    ns_skiprr; # arm64 x86_64 riscv64
+    ns_sprintrr; # arm64 x86_64 riscv64
+    ns_sprintrrf; # arm64 x86_64 riscv64
     nsdispatch;
     ntohl;
     ntohs;
     open;
     open64;
-    open_memstream; # introduced=23
-    open_wmemstream; # introduced=23
+    open_memstream;
+    open_wmemstream;
     openat;
     openat64;
     opendir;
     openlog;
-    openpty; # introduced=23
+    openpty;
     optarg; # var
     opterr; # var
     optind; # var
@@ -735,7 +735,7 @@ LIBC {
     posix_fadvise64;
     posix_fallocate;
     posix_fallocate64;
-    posix_madvise; # introduced=23
+    posix_madvise;
     posix_memalign;
     posix_openpt;
     ppoll;
@@ -745,8 +745,8 @@ LIBC {
     printf;
     prlimit; # arm64 x86_64 riscv64
     prlimit64;
-    process_vm_readv; # introduced=23
-    process_vm_writev; # introduced=23
+    process_vm_readv;
+    process_vm_writev;
     pselect;
     psiginfo;
     psignal;
@@ -820,10 +820,10 @@ LIBC {
     pthread_rwlock_unlock;
     pthread_rwlock_wrlock;
     pthread_rwlockattr_destroy;
-    pthread_rwlockattr_getkind_np; # introduced=23
+    pthread_rwlockattr_getkind_np;
     pthread_rwlockattr_getpshared;
     pthread_rwlockattr_init;
-    pthread_rwlockattr_setkind_np; # introduced=23
+    pthread_rwlockattr_setkind_np;
     pthread_rwlockattr_setpshared;
     pthread_self;
     pthread_setname_np;
@@ -900,7 +900,7 @@ LIBC {
     sched_setscheduler;
     sched_yield;
     seed48;
-    seekdir; # introduced=23
+    seekdir;
     select;
     sem_close;
     sem_destroy;
@@ -927,7 +927,7 @@ LIBC {
     setfsuid;
     setgid;
     setgroups;
-    sethostname; # introduced=23
+    sethostname;
     setitimer;
     setjmp;
     setlinebuf;
@@ -969,13 +969,13 @@ LIBC {
     signalfd;
     sigpending;
     sigprocmask;
-    sigqueue; # introduced=23
+    sigqueue;
     sigsetjmp;
     sigsetmask;
     sigsuspend;
-    sigtimedwait; # introduced=23
+    sigtimedwait;
     sigwait;
-    sigwaitinfo; # introduced=23
+    sigwaitinfo;
     sleep;
     snprintf;
     socket;
@@ -992,13 +992,13 @@ LIBC {
     statfs64;
     statvfs;
     statvfs64;
-    stderr; # var introduced=23
-    stdin; # var introduced=23
-    stdout; # var introduced=23
+    stderr; # var
+    stdin; # var
+    stdout; # var
     stpcpy;
     stpncpy;
     strcasecmp;
-    strcasecmp_l; # introduced=23
+    strcasecmp_l;
     strcasestr;
     strcat;
     strchr;
@@ -1009,7 +1009,7 @@ LIBC {
     strcspn;
     strdup;
     strerror;
-    strerror_l; # introduced=23
+    strerror_l;
     strerror_r;
     strftime;
     strftime_l;
@@ -1017,7 +1017,7 @@ LIBC {
     strlcpy;
     strlen;
     strncasecmp;
-    strncasecmp_l; # introduced=23
+    strncasecmp_l;
     strncat;
     strncmp;
     strncpy;
@@ -1072,7 +1072,7 @@ LIBC {
     tdelete;
     tdestroy;
     tee;
-    telldir; # introduced=23
+    telldir;
     tempnam;
     tfind;
     tgkill;
@@ -1161,7 +1161,7 @@ LIBC {
     wcpncpy;
     wcrtomb;
     wcscasecmp;
-    wcscasecmp_l; # introduced=23
+    wcscasecmp_l;
     wcscat;
     wcschr;
     wcscmp;
@@ -1175,7 +1175,7 @@ LIBC {
     wcslcpy;
     wcslen;
     wcsncasecmp;
-    wcsncasecmp_l; # introduced=23
+    wcsncasecmp_l;
     wcsncat;
     wcsncmp;
     wcsncpy;
@@ -1212,7 +1212,7 @@ LIBC {
     wmemcmp;
     wmemcpy;
     wmemmove;
-    wmempcpy; # introduced=23
+    wmempcpy;
     wmemset;
     wprintf;
     write;

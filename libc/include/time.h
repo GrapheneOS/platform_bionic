@@ -356,15 +356,13 @@ void tzfree(timezone_t _Nullable __tz) __INTRODUCED_IN(35);
  */
 clock_t clock(void);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [clock_getcpuclockid(3)](https://man7.org/linux/man-pages/man3/clock_getcpuclockid.3.html)
  * gets the clock ID of the cpu-time clock for the given `pid`.
  *
  * Returns 0 on success, and returns an error number on failure (unlike other clock functions).
  */
-int clock_getcpuclockid(pid_t __pid, clockid_t* _Nonnull __clock) __INTRODUCED_IN(23);
-#endif
+int clock_getcpuclockid(pid_t __pid, clockid_t* _Nonnull __clock);
 
 /**
  * [clock_getres(2)](https://man7.org/linux/man-pages/man2/clock_getres.2.html)

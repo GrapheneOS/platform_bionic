@@ -172,21 +172,15 @@ int pthread_sigmask(int __how, const sigset_t* _Nullable __new_set, sigset_t* _N
 int pthread_sigmask64(int __how, const sigset64_t* _Nullable __new_set, sigset64_t* _Nullable __old_set) __INTRODUCED_IN(28);
 #endif
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int sigqueue(pid_t __pid, int __signal, const union sigval __value) __INTRODUCED_IN(23);
-#endif
+int sigqueue(pid_t __pid, int __signal, const union sigval __value);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int sigtimedwait(const sigset_t* _Nonnull __set, siginfo_t* _Nullable __info, const struct timespec* _Nullable __timeout) __INTRODUCED_IN(23);
-#endif
+int sigtimedwait(const sigset_t* _Nonnull __set, siginfo_t* _Nullable __info, const struct timespec* _Nullable __timeout);
 
 #if __BIONIC_AVAILABILITY_GUARD(28)
 int sigtimedwait64(const sigset64_t* _Nonnull __set, siginfo_t* _Nullable __info, const struct timespec* _Nullable __timeout) __INTRODUCED_IN(28);
 #endif
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int sigwaitinfo(const sigset_t* _Nonnull __set, siginfo_t* _Nullable __info) __INTRODUCED_IN(23);
-#endif
+int sigwaitinfo(const sigset_t* _Nonnull __set, siginfo_t* _Nullable __info);
 
 #if __BIONIC_AVAILABILITY_GUARD(28)
 int sigwaitinfo64(const sigset64_t* _Nonnull __set, siginfo_t* _Nullable __info) __INTRODUCED_IN(28);

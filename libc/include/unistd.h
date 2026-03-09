@@ -438,9 +438,7 @@ int setdomainname(const char* _Nonnull __name, size_t __n) __INTRODUCED_IN(26);
  */
 int gethostname(char* _Nonnull _buf, size_t __buf_size);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int sethostname(const char* _Nonnull __name, size_t __n) __INTRODUCED_IN(23);
-#endif
+int sethostname(const char* _Nonnull __name, size_t __n);
 
 int brk(void* _Nonnull __addr);
 void* _Nullable sbrk(ptrdiff_t __increment);

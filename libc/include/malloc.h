@@ -181,7 +181,6 @@ struct mallinfo2 { __MALLINFO_BODY };
  */
 struct mallinfo2 mallinfo2(void) __RENAME(mallinfo);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [malloc_info(3)](https://man7.org/linux/man-pages/man3/malloc_info.3.html)
  * writes information about the current state of the heap to the given stream.
@@ -204,11 +203,8 @@ struct mallinfo2 mallinfo2(void) __RENAME(mallinfo);
  *   <!-- more heaps -->
  * </malloc>
  * ```
- *
- * Available since API level 23.
  */
-int malloc_info(int __must_be_zero, FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif
+int malloc_info(int __must_be_zero, FILE* _Nonnull __fp);
 
 /**
  * mallopt() option to set the decay time. Valid values are -1, 0 and 1.

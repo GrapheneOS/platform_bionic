@@ -58,23 +58,14 @@ typedef off64_t fpos64_t;
 struct __sFILE;
 typedef struct __sFILE FILE;
 
-#if __ANDROID_API__ >= 23
-extern FILE* _Nonnull stdin __INTRODUCED_IN(23);
-extern FILE* _Nonnull stdout __INTRODUCED_IN(23);
-extern FILE* _Nonnull stderr __INTRODUCED_IN(23);
+extern FILE* _Nonnull stdin;
+extern FILE* _Nonnull stdout;
+extern FILE* _Nonnull stderr;
 
 /* C99 and earlier plus current C++ standards say these must be macros. */
 #define stdin stdin
 #define stdout stdout
 #define stderr stderr
-#else
-/* Before M the actual symbols for stdin and friends had different names. */
-extern FILE __sF[] __REMOVED_IN(23, "Use stdin/stdout/stderr");
-
-#define stdin (&__sF[0])
-#define stdout (&__sF[1])
-#define stderr (&__sF[2])
-#endif
 
 /*
  * The following three definitions are for ANSI C, which took them
@@ -373,12 +364,8 @@ __nodiscard int getchar_unlocked(void);
 int putc_unlocked(int __ch, FILE* _Nonnull __fp);
 int putchar_unlocked(int __ch);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard FILE* _Nullable fmemopen(void* _Nullable __buf, size_t __size, const char* _Nonnull __mode) __INTRODUCED_IN(23);
-#endif
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard FILE* _Nullable open_memstream(char* _Nonnull * _Nonnull __ptr, size_t* _Nonnull __size_ptr) __INTRODUCED_IN(23);
-#endif
+__nodiscard FILE* _Nullable fmemopen(void* _Nullable __buf, size_t __size, const char* _Nonnull __mode);
+__nodiscard FILE* _Nullable open_memstream(char* _Nonnull * _Nonnull __ptr, size_t* _Nonnull __size_ptr);
 
 int  asprintf(char* _Nullable * _Nonnull __s_ptr, const char* _Nonnull __fmt, ...) __printflike(2, 3);
 
@@ -395,15 +382,9 @@ void setbuffer(FILE* _Nonnull __fp, char* _Nullable __buf, int __size);
 int setlinebuf(FILE* _Nonnull __fp);
 int vasprintf(char* _Nullable * _Nonnull __s_ptr, const char* _Nonnull __fmt, va_list __args) __printflike(2, 0);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-void clearerr_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard int feof_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard int ferror_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif
+void clearerr_unlocked(FILE* _Nonnull __fp);
+__nodiscard int feof_unlocked(FILE* _Nonnull __fp);
+__nodiscard int ferror_unlocked(FILE* _Nonnull __fp);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard int fileno_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(24);

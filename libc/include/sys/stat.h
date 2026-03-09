@@ -294,15 +294,13 @@ mode_t umask(mode_t __mask);
  */
 int mkfifo(const char* _Nonnull __path, mode_t __mode);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [mkfifoat(2)](https://man7.org/linux/man-pages/man2/mkfifoat.2.html)
  * creates a FIFO.
  *
  * Returns 0 on success and returns -1 and sets `errno` on failure.
  */
-int mkfifoat(int __dir_fd, const char* _Nonnull __path, mode_t __mode) __INTRODUCED_IN(23);
-#endif
+int mkfifoat(int __dir_fd, const char* _Nonnull __path, mode_t __mode);
 
 /**
  * Used in the tv_nsec field of an argument to utimensat()/futimens()

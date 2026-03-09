@@ -30,13 +30,9 @@
 #error "Never include this file directly; instead, include <string.h>"
 #endif
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-void* _Nullable __memchr_chk(const void* _Nonnull, int, size_t, size_t) __INTRODUCED_IN(23) __attribute_pure__;
-#endif
+void* _Nullable __memchr_chk(const void* _Nonnull, int, size_t, size_t) __attribute_pure__;
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-void* _Nullable __memrchr_chk(const void* _Nonnull, int, size_t, size_t) __INTRODUCED_IN(23) __attribute_pure__;
-#endif
+void* _Nullable __memrchr_chk(const void* _Nonnull, int, size_t, size_t) __attribute_pure__;
 
 char* _Nonnull __stpncpy_chk2(char* _Nonnull, const char* _Nonnull, size_t, size_t, size_t);
 char* _Nonnull __strncpy_chk2(char* _Nonnull, const char* _Nonnull, size_t, size_t, size_t);
@@ -142,7 +138,7 @@ char* _Nonnull strncat(char* _Nonnull const dst __pass_object_size, const char* 
 }
 #endif
 
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
 __BIONIC_FORTIFY_INLINE
 void* _Nullable memchr(const void* _Nonnull const s __pass_object_size, int c, size_t n)
         __fortify_overload {
@@ -279,7 +275,7 @@ char* _Nullable strrchr(const char* _Nonnull const s __pass_object_size, int c)
     return __builtin_strrchr(s, c);
 }
 
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
 #if defined(__cplusplus)
 extern "C++" {
 __BIONIC_FORTIFY_INLINE
@@ -301,6 +297,6 @@ void* _Nullable memrchr(const void* _Nonnull const __pass_object_size s, int c, 
     return __memrchr_fortify(s, c, n);
 }
 #endif
-#endif /* __ANDROID_API__ >= 23 */
+#endif
 
 #endif /* defined(__BIONIC_FORTIFY) */

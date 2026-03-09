@@ -121,7 +121,6 @@ struct utmp* _Nullable pututline(const struct utmp* _Nonnull __entry);
  */
 void endutent(void);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [login_tty(3)](https://www.man7.org/linux/man-pages/man3/login_tty.3.html)
  * prepares for login on the given file descriptor.
@@ -129,10 +128,7 @@ void endutent(void);
  * See also forkpty() which combines openpty(), fork(), and login_tty().
  *
  * Returns 0 on success and returns -1 and sets `errno` on failure.
- *
- * Available since API level 23.
  */
-int login_tty(int __fd) __INTRODUCED_IN(23);
-#endif
+int login_tty(int __fd);
 
 __END_DECLS

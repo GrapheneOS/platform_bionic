@@ -143,29 +143,21 @@ int closedir(DIR* _Nonnull __dir);
  */
 void rewinddir(DIR* _Nonnull __dir);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [seekdir(3)](https://man7.org/linux/man-pages/man3/seekdir.3.html)
  * seeks a directory stream to the given entry, which must be a value returned
  * by telldir().
- *
- * Available since API level 23.
  */
-void seekdir(DIR* _Nonnull __dir, long __location) __INTRODUCED_IN(23);
-#endif
+void seekdir(DIR* _Nonnull __dir, long __location);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [telldir(3)](https://man7.org/linux/man-pages/man3/telldir.3.html)
  * returns a value representing the current position in the directory
  * for use with seekdir().
  *
  * Returns the current position on success and returns -1 and sets `errno` on failure.
- *
- * Available since API level 23.
  */
-long telldir(DIR* _Nonnull __dir) __INTRODUCED_IN(23);
-#endif
+long telldir(DIR* _Nonnull __dir);
 
 /**
  * [dirfd(3)](https://man7.org/linux/man-pages/man3/dirfd.3.html)

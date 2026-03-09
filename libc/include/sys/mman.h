@@ -183,17 +183,6 @@ ssize_t process_madvise(int __pid_fd, const struct iovec* _Nonnull __iov, size_t
 int memfd_create(const char* _Nonnull __name, unsigned __flags) __INTRODUCED_IN(30);
 #endif
 
-#if __ANDROID_API__ >= 23
-
-/*
- * Some third-party code uses the existence of POSIX_MADV_NORMAL to detect the
- * availability of posix_madvise. This is not correct, since having up-to-date
- * UAPI headers says nothing about the C library, but for the time being we
- * don't want to harm adoption of the unified headers.
- *
- * https://github.com/android-ndk/ndk/issues/395
- */
-
 /** Flag for posix_madvise(). */
 #define POSIX_MADV_NORMAL     MADV_NORMAL
 /** Flag for posix_madvise(). */
@@ -205,20 +194,13 @@ int memfd_create(const char* _Nonnull __name, unsigned __flags) __INTRODUCED_IN(
 /** Flag for posix_madvise(). */
 #define POSIX_MADV_DONTNEED   MADV_DONTNEED
 
-#endif
-
-#if __BIONIC_AVAILABILITY_GUARD(23)
 /**
  * [posix_madvise(3)](https://man7.org/linux/man-pages/man3/posix_madvise.3.html)
  * gives the kernel advice about future usage patterns.
  *
- * Available since API level 23.
- * See also madvise() which is available at all API levels.
- *
  * Returns 0 on success, and returns a positive error number on failure.
  */
-int posix_madvise(void* _Nonnull __addr, size_t __size, int __advice) __INTRODUCED_IN(23);
-#endif
+int posix_madvise(void* _Nonnull __addr, size_t __size, int __advice);
 
 #if __BIONIC_AVAILABILITY_GUARD(36)
 /**

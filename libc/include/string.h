@@ -52,8 +52,8 @@ void* _Nullable memrchr(const void* _Nonnull __s, int __ch, size_t __n) __attrib
 int memcmp(const void* _Nonnull __lhs, const void* _Nonnull __rhs, size_t __n) __attribute_pure__;
 void* _Nonnull memcpy(void* _Nonnull, const void* _Nonnull, size_t);
 
-#if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(23)
-void* _Nonnull mempcpy(void* _Nonnull __dst, const void* _Nonnull __src, size_t __n) __INTRODUCED_IN(23);
+#if defined(__USE_GNU)
+void* _Nonnull mempcpy(void* _Nonnull __dst, const void* _Nonnull __src, size_t __n);
 #endif
 
 void* _Nonnull memmove(void* _Nonnull __dst, const void* _Nonnull __src, size_t __n);
@@ -150,7 +150,7 @@ char* _Nonnull strerror(int __errno_value);
  */
 char* _Nonnull strerror_l(int __errno_value, locale_t _Nonnull __l) __RENAME(strerror);
 
-#if defined(__USE_GNU) && __ANDROID_API__ >= 23
+#if defined(__USE_GNU)
 /**
  * [strerror_r(3)](https://man7.org/linux/man-pages/man3/strerror_r.3.html)
  * writes a string describing the given errno value into the given buffer.
@@ -159,10 +159,10 @@ char* _Nonnull strerror_l(int __errno_value, locale_t _Nonnull __l) __RENAME(str
  * The GNU variant returns a pointer to the buffer.
  * The POSIX variant returns 0 on success or an errno value on failure.
  *
- * The GNU variant is available since API level 23 if `_GNU_SOURCE` is defined.
+ * The GNU variant is available if `_GNU_SOURCE` is defined.
  * The POSIX variant is available otherwise.
  */
-char* _Nonnull strerror_r(int __errno_value, char* _Nullable __buf, size_t __n) __RENAME(__gnu_strerror_r) __INTRODUCED_IN(23);
+char* _Nonnull strerror_r(int __errno_value, char* _Nullable __buf, size_t __n) __RENAME(__gnu_strerror_r);
 #else /* POSIX */
 int strerror_r(int __errno_value, char* _Nonnull __buf, size_t __n);
 #endif
@@ -265,12 +265,12 @@ size_t strxfrm_l(char* __BIONIC_COMPLICATED_NULLNESS __dst, const char* _Nonnull
  * glibc has a basename in <string.h> that's different to the POSIX one in <libgen.h>.
  * It doesn't modify its argument, and in C++ it's const-correct.
  */
-#if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(23) && !defined(basename)
+#if defined(__USE_GNU) && !defined(basename)
 #if defined(__cplusplus)
-extern "C++" char* _Nonnull basename(char* _Nullable __path) __RENAME(__gnu_basename) __INTRODUCED_IN(23);
-extern "C++" const char* _Nonnull basename(const char* _Nonnull __path) __RENAME(__gnu_basename) __INTRODUCED_IN(23);
+extern "C++" char* _Nonnull basename(char* _Nullable __path) __RENAME(__gnu_basename);
+extern "C++" const char* _Nonnull basename(const char* _Nonnull __path) __RENAME(__gnu_basename);
 #else
-char* _Nonnull basename(const char* _Nonnull __path) __RENAME(__gnu_basename) __INTRODUCED_IN(23);
+char* _Nonnull basename(const char* _Nonnull __path) __RENAME(__gnu_basename);
 #endif
 #endif
 

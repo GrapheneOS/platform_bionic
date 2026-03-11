@@ -119,16 +119,31 @@ PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s
   return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, count);
 }
 
+struct SearchBound {
+  PSIMD_FLATTEN SearchBound(size_t count) : count(count) {}
+
+  PSIMD_FLATTEN size_t remaining_elems() const { return count; }
+
+  PSIMD_FLATTEN void subtract_elems(size_t n) {
+    PSIMD_DCHECK(n <= remaining_elems());
+    count -= n;
+  }
+
+ private:
+  size_t count;
+};
+
 template <typename Traits>
 PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharType* s,
-                                                   typename Traits::CharType ch, size_t count) {
+                                                   typename Traits::CharType ch,
+                                                   SearchBound bound) {
   using CharType = Traits::CharType;
   using VectorTag = Traits::VectorTag;
 
   constexpr VectorTag d;
 
-  s = Traits::initial_adjust_ptr(s, count);
-  if (count <= d.MaxLanes()) {
+  s = Traits::initial_adjust_ptr(s, bound.remaining_elems());
+  if (const size_t count = bound.remaining_elems(); count <= d.MaxLanes()) {
     return two_or_fewer<Traits>(s, ch, count);
   }
 
@@ -157,7 +172,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
       return optional<const void*>{*x};
     }
 
-    count -= lanes_consumed;
+    bound.subtract_elems(lanes_consumed);
     return {};
   };
 
@@ -182,14 +197,14 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
 
   // Can't do fancy unrolling tricks if we can't read ahead.
   if constexpr (!kReadAheadToPageBoundaryIsOK) {
-    while (count >= d.MaxLanes()) {
+    while (bound.remaining_elems() >= d.MaxLanes()) {
       if (const optional<const void*> x = check_ptr_and_advance()) {
         return *x;
       }
-      count -= d.MaxLanes();
+      bound.subtract_elems(d.MaxLanes());
     }
 
-    if (const size_t residual_count = count % d.MaxLanes()) {
+    if (const size_t residual_count = bound.remaining_elems() % d.MaxLanes()) {
       return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, residual_count);
     }
     return nullptr;
@@ -206,7 +221,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
   // branches really badly, so it's a better balance if we can work in batches.
   // Work in batches until heuristics say that running down an unrolled
   // loop is likely to be better.
-  size_t full_vector_loads_remaining = count / d.MaxLanes();
+  size_t full_vector_loads_remaining = bound.remaining_elems() / d.MaxLanes();
   constexpr size_t unrolled_loop_size = 4;
 
   if (full_vector_loads_remaining >= unrolled_loop_size) {
@@ -303,7 +318,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
       }
       [[fallthrough]];
     case 0:
-      if (const size_t residual_count = count % d.MaxLanes()) {
+      if (const size_t residual_count = bound.remaining_elems() % d.MaxLanes()) {
         return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, residual_count);
       }
       return nullptr;

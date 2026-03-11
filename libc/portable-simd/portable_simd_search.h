@@ -85,17 +85,18 @@ struct WcharTraits {
 // Further, they need a Bound. These generally fall into one of three categories, below:
 // - Bounded, with non-guaranteed length (SearchBound)
 // - Bounded, with guaranteed length (GuaranteedSearchBound)
-// - Unbounded (not yet implemented)
+// - Unbounded (SearchUnbound)
 
 struct SearchBound {
   constexpr static bool kIsMaxLengthGuaranteed = false;
 
   PSIMD_FLATTEN SearchBound(size_t count) : count(count) {}
 
-  PSIMD_FLATTEN size_t remaining_elems() const { return count; }
+  PSIMD_FLATTEN optional<size_t> remaining_elems() const { return optional<size_t>{count}; }
+  PSIMD_FLATTEN bool has_at_least_elems(size_t n) const { return count >= n; }
 
   PSIMD_FLATTEN void subtract_elems(size_t n) {
-    PSIMD_DCHECK(n <= remaining_elems());
+    PSIMD_DCHECK(n <= count);
     count -= n;
   }
 
@@ -105,6 +106,14 @@ struct SearchBound {
 
 struct GuaranteedSearchBound : SearchBound {
   constexpr static bool kIsMaxLengthGuaranteed = true;
+};
+
+struct SearchUnbound {
+  constexpr static bool kIsMaxLengthGuaranteed = false;
+
+  PSIMD_FLATTEN optional<size_t> remaining_elems() const { return {}; }
+  PSIMD_FLATTEN bool has_at_least_elems(size_t) const { return true; }
+  PSIMD_FLATTEN void subtract_elems(size_t) {}
 };
 
 // Finally, they need a direction to push pointers, called SearchDirection.
@@ -225,8 +234,9 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
 
   constexpr VectorTag d;
 
-  if (const size_t count = bound.remaining_elems(); count <= d.MaxLanes()) {
-    return two_or_fewer<SearchDirection>(s, searcher, count);
+  if (const optional<size_t> count = bound.remaining_elems();
+      count.has_value() && *count <= d.MaxLanes()) {
+    return two_or_fewer<SearchDirection>(s, searcher, *count);
   }
 
   auto align_func = [&](auto val, optional<size_t> bytes_to_skip, optional<size_t> overlap_bytes)
@@ -280,13 +290,15 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
 
   // Can't do fancy unrolling tricks if we can't read ahead.
   if constexpr (!kReadAheadToPageBoundaryIsOK) {
-    while (bound.remaining_elems() >= d.MaxLanes()) {
+    while (bound.has_at_least_elems(d.MaxLanes())) {
       if (const optional<const void*> x = check_ptr_and_advance()) {
         return *x;
       }
     }
 
-    if (const size_t residual_count = bound.remaining_elems() % d.MaxLanes()) {
+    // Unconditional optional deref is fine here, since `has_at_least_elems`
+    // should never stop looping if this is unbounded
+    if (const size_t residual_count = *bound.remaining_elems() % d.MaxLanes()) {
       return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher, residual_count);
     }
     return nullptr;
@@ -303,18 +315,16 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
   // branches really badly, so it's a better balance if we can work in batches.
   // Work in batches until heuristics say that running down an unrolled
   // loop is likely to be better.
-  size_t full_vector_loads_remaining = bound.remaining_elems() / d.MaxLanes();
-  size_t residual_elems_remaining = bound.remaining_elems() % d.MaxLanes();
   constexpr size_t unrolled_loop_size = 4;
 
-  if (full_vector_loads_remaining >= unrolled_loop_size) {
-    static_assert(Bound::kIsMaxLengthGuaranteed || __builtin_popcount(Searcher::kBatchSize) == 1,
-                  "If the max length isn't guaranteed, batch size must be a power of two!");
-    static_assert(Searcher::kBatchSize > 1,
-                  "Only searches with meaningful batches are supported at the moment.");
-    static_assert(Searcher::kBatchSize <= unrolled_loop_size,
-                  "Search batches can't exceed the post-loop unrolled loop size.");
+  static_assert(Bound::kIsMaxLengthGuaranteed || __builtin_popcount(Searcher::kBatchSize) == 1,
+                "If the max length isn't guaranteed, batch size must be a power of two!");
+  static_assert(Searcher::kBatchSize > 1,
+                "Only searches with meaningful batches are supported at the moment.");
+  static_assert(Searcher::kBatchSize <= unrolled_loop_size,
+                "Search batches can't exceed the post-loop unrolled loop size.");
 
+  auto run_loop_until_near_end = [&]() PSIMD_FLATTEN -> optional<const void*> {
     // Be sure to align.
     if constexpr (!Bound::kIsMaxLengthGuaranteed) {
       constexpr size_t misaligned_mask = vector_align(d) * Searcher::kBatchSize - 1;
@@ -326,14 +336,13 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
           break;
         }
         if (const optional<const void*> x = check_ptr_and_advance()) {
-          return *x;
+          return x;
         }
-        full_vector_loads_remaining -= 1;
       }
       PSIMD_DCHECK(!(reinterpret_cast<uintptr_t>(ptr) & misaligned_mask));
     }
 
-    while (full_vector_loads_remaining >= unrolled_loop_size) {
+    while (bound.has_at_least_elems(unrolled_loop_size * d.MaxLanes())) {
       hn::VFromD<VectorTag> vecs[Searcher::kBatchSize];
 #pragma unroll
       for (size_t i = 0; i < Searcher::kBatchSize; ++i) {
@@ -342,14 +351,30 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
 
       // Mark as unlikely to keep this loop tight.
       if (optional<const void*> result = searcher.find_result_in_batch(ptr, vecs)) [[unlikely]] {
-        return *result;
+        return result;
       }
-      full_vector_loads_remaining -= Searcher::kBatchSize;
+      bound.subtract_elems(d.MaxLanes() * Searcher::kBatchSize);
       ptr = SearchDirection::advance_ptr(ptr, Searcher::kBatchSize);
+    }
+    return {};
+  };
+
+  if (!bound.remaining_elems().has_value()) {
+    if (const optional<const void*> result = run_loop_until_near_end()) {
+      return *result;
+    }
+    // The `while` should never exit.
+    __builtin_unreachable();
+  }
+
+  if (*bound.remaining_elems() >= unrolled_loop_size * d.MaxLanes()) {
+    if (const optional<const void*> result = run_loop_until_near_end()) {
+      return *result;
     }
   }
 
-  switch (full_vector_loads_remaining) {
+  const size_t residual_count = *bound.remaining_elems() % d.MaxLanes();
+  switch (*bound.remaining_elems() / d.MaxLanes()) {
     case 3:
       if (const optional<const void*> x = check_ptr_and_advance()) {
         return *x;
@@ -366,9 +391,8 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirectio
       }
       [[fallthrough]];
     case 0:
-      if (residual_elems_remaining) {
-        return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher,
-                                                      residual_elems_remaining);
+      if (residual_count) {
+        return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher, residual_count);
       }
       return nullptr;
     default:

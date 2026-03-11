@@ -107,10 +107,54 @@ struct GuaranteedSearchBound : SearchBound {
   constexpr static bool kIsMaxLengthGuaranteed = true;
 };
 
+// Finally, they need a direction to push pointers, called SearchDirection.
+// For convenience (and less templating...), this type is where the search sources
+// its CharType and VectorTag definitions from.
+template <typename CharTraits>
+struct ForwardSearch {
+  using CharType = CharTraits::CharType;
+  using VectorTag = CharTraits::VectorTag;
+
+  PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
+    constexpr VectorTag d;
+    return p + n * d.MaxLanes();
+  }
+
+  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
+    return align_forward_to_vec<VectorTag>(s, f);
+  }
+
+  PSIMD_FLATTEN static auto align_ptr_to_vec_known_safe(const CharType* s, auto f) {
+    return align_forward_to_vec_known_safe<VectorTag>(s, f);
+  }
+};
+
+template <typename CharTraits>
+struct BackwardSearch {
+  using CharType = CharTraits::CharType;
+  using VectorTag = CharTraits::VectorTag;
+
+  // Advance `ptr` in the direction of this memchr.
+  PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
+    constexpr VectorTag d;
+    return p - n * d.MaxLanes();
+  }
+
+  // `align_backward_to_vec`.
+  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
+    return align_backward_to_vec<VectorTag>(s, f);
+  }
+
+  // `align_backward_to_vec_known_safe`.
+  PSIMD_FLATTEN static auto align_ptr_to_vec_known_safe(const CharType* s, auto f) {
+    return align_backward_to_vec_known_safe<VectorTag>(s, f);
+  }
+};
+
 namespace search_impl {
-template <typename Traits, typename Searcher>
-const void* result_from_final_vec(const typename Traits::CharType* ptr,
-                                  const hn::VFromD<typename Traits::VectorTag> vec_val,
+template <typename SearchDirection, typename Searcher>
+const void* result_from_final_vec(const typename SearchDirection::CharType* ptr,
+                                  const hn::VFromD<typename SearchDirection::VectorTag> vec_val,
                                   Searcher searcher, size_t count,
                                   optional<size_t> lanes_to_skip = {}) {
   // If `count == 0`, we loaded `vec_val` when we shouldn't have. This is a
@@ -120,11 +164,11 @@ const void* result_from_final_vec(const typename Traits::CharType* ptr,
       .unwrap_or(nullptr);
 };
 
-template <typename Traits, typename Searcher>
-PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s, Searcher searcher,
-                                              size_t count) {
-  using CharType = Traits::CharType;
-  using VectorTag = Traits::VectorTag;
+template <typename SearchDirection, typename Searcher>
+PSIMD_FLATTEN static const void* two_or_fewer(const typename SearchDirection::CharType* s,
+                                              Searcher searcher, size_t count) {
+  using CharType = SearchDirection::CharType;
+  using VectorTag = SearchDirection::VectorTag;
 
   constexpr VectorTag d;
   PSIMD_DCHECK(count <= d.MaxLanes());
@@ -135,14 +179,14 @@ PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s
   }
 
   // We know for certain that we need 2 or fewer loads to service this request.
-  const auto [ptr, maybe_result] = Traits::align_ptr_to_vec(
+  const auto [ptr, maybe_result] = SearchDirection::align_ptr_to_vec(
       s,
       [&](const auto val, optional<size_t> bytes_to_skip, optional<size_t>)
           PSIMD_FLATTEN -> optional<const void*> {
             // If we loaded `ptr` directly, one vector op is all this will
             // take.
             if (!bytes_to_skip.has_value()) {
-              return optional{result_from_final_vec<Traits>(s, val, searcher, count)};
+              return optional{result_from_final_vec<SearchDirection>(s, val, searcher, count)};
             }
 
             // If pointers are properly aligned, we should never load a partial
@@ -170,20 +214,19 @@ PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s
   if (maybe_result) {
     return *maybe_result;
   }
-  return result_from_final_vec<Traits>(ptr, Load(d, ptr), searcher, count);
+  return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher, count);
 }
 
-template <typename Traits, typename Searcher, typename Bound>
-PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharType* s,
+template <typename SearchDirection, typename Searcher, typename Bound>
+PSIMD_FLATTEN static const void* search_vectorized(const typename SearchDirection::CharType* s,
                                                    Searcher searcher, Bound bound) {
-  using CharType = Traits::CharType;
-  using VectorTag = Traits::VectorTag;
+  using CharType = SearchDirection::CharType;
+  using VectorTag = SearchDirection::VectorTag;
 
   constexpr VectorTag d;
 
-  s = Traits::initial_adjust_ptr(s, bound.remaining_elems());
   if (const size_t count = bound.remaining_elems(); count <= d.MaxLanes()) {
-    return two_or_fewer<Traits>(s, searcher, count);
+    return two_or_fewer<SearchDirection>(s, searcher, count);
   }
 
   auto align_func = [&](auto val, optional<size_t> bytes_to_skip, optional<size_t> overlap_bytes)
@@ -217,9 +260,9 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
 
   GenericAlignResult<VectorTag, optional<const void*>> first_align_result;
   if constexpr (Bound::kIsMaxLengthGuaranteed) {
-    first_align_result = Traits::align_ptr_to_vec_known_safe(s, align_func);
+    first_align_result = SearchDirection::align_ptr_to_vec_known_safe(s, align_func);
   } else {
-    first_align_result = Traits::align_ptr_to_vec(s, align_func);
+    first_align_result = SearchDirection::align_ptr_to_vec(s, align_func);
   }
   auto [ptr, maybe_result] = first_align_result;
   if (maybe_result) {
@@ -230,7 +273,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
     if (const optional<const void*> x = searcher.find_result_in(ptr, Load(d, ptr))) {
       return optional{*x};
     }
-    ptr = Traits::advance_ptr(ptr);
+    ptr = SearchDirection::advance_ptr(ptr);
     bound.subtract_elems(d.MaxLanes());
     return {};
   };
@@ -244,7 +287,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
     }
 
     if (const size_t residual_count = bound.remaining_elems() % d.MaxLanes()) {
-      return result_from_final_vec<Traits>(ptr, Load(d, ptr), searcher, residual_count);
+      return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher, residual_count);
     }
     return nullptr;
   }
@@ -261,7 +304,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
   // Work in batches until heuristics say that running down an unrolled
   // loop is likely to be better.
   size_t full_vector_loads_remaining = bound.remaining_elems() / d.MaxLanes();
-  const size_t residual_elems_remaining = bound.remaining_elems() % d.MaxLanes();
+  size_t residual_elems_remaining = bound.remaining_elems() % d.MaxLanes();
   constexpr size_t unrolled_loop_size = 4;
 
   if (full_vector_loads_remaining >= unrolled_loop_size) {
@@ -294,7 +337,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
       hn::VFromD<VectorTag> vecs[Searcher::kBatchSize];
 #pragma unroll
       for (size_t i = 0; i < Searcher::kBatchSize; ++i) {
-        vecs[i] = Load(d, Traits::advance_ptr(ptr, i));
+        vecs[i] = Load(d, SearchDirection::advance_ptr(ptr, i));
       }
 
       // Mark as unlikely to keep this loop tight.
@@ -302,7 +345,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
         return *result;
       }
       full_vector_loads_remaining -= Searcher::kBatchSize;
-      ptr = Traits::advance_ptr(ptr, Searcher::kBatchSize);
+      ptr = SearchDirection::advance_ptr(ptr, Searcher::kBatchSize);
     }
   }
 
@@ -324,7 +367,8 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
       [[fallthrough]];
     case 0:
       if (residual_elems_remaining) {
-        return result_from_final_vec<Traits>(ptr, Load(d, ptr), searcher, residual_elems_remaining);
+        return result_from_final_vec<SearchDirection>(ptr, Load(d, ptr), searcher,
+                                                      residual_elems_remaining);
       }
       return nullptr;
     default:

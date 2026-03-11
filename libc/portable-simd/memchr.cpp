@@ -40,35 +40,6 @@ extern "C" wchar_t* __wmemchr_misaligned(const wchar_t*, wchar_t, size_t);
 namespace portable_simd {
 namespace {
 
-// All functions here share a 'driver' implementation, with a `Traits` object
-// to encapsulate their differences.
-template <typename Traits>
-struct CharAgnosticMemchrTraits {
-  using CharType = Traits::CharType;
-  using VectorTag = Traits::VectorTag;
-
-  // Advance `ptr` in the direction of this memchr.
-  PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
-    constexpr VectorTag d;
-    return p + n * d.MaxLanes();
-  }
-
-  // Performs adjustment on `p` before starting the algorithm. Memchr starts at `p`.
-  PSIMD_FLATTEN static const CharType* initial_adjust_ptr(const CharType* p, size_t) { return p; }
-
-  // `align_forward_to_vec`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
-    return align_forward_to_vec<VectorTag>(s, f);
-  }
-
-  // Since the max length is never guaranteed, 'known safe' isn't possible.
-  __attribute__((diagnose_if(true, "This is unsafe, and should never be called",
-                             "error"))) static auto
-  align_ptr_to_vec_known_safe(auto...) {
-    __builtin_unreachable();
-  }
-};
-
 // NOTE: "3 checks per loop," was chosen based on experimentation on Brya,
 // which ships with chips like the 2024 Intel Core 3 100U. 2 loads was as
 // much as 1.1x slower on very long inputs. There was no obvious
@@ -147,37 +118,6 @@ struct CharAgnosticMemchrSearcher {
   PSIMD_FLATTEN static optional<const void*> ptr_plus_mask_offset(const CharType* ptr,
                                                                   ScalarMaskForD<VectorTag> m) {
     return optional<const void*>{ptr + stdc_trailing_zeros(m)};
-  }
-};
-
-// Use `struct`s instead of `using`s so error messages and stack traces are
-// prettier.
-struct MemchrTraits : CharAgnosticMemchrTraits<CharTraits> {};
-struct WmemchrTraits : CharAgnosticMemchrTraits<WcharTraits> {};
-
-struct MemrchrTraits : CharTraits {
-  // Advance `ptr` in the direction of this memchr.
-  PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
-    constexpr VectorTag d;
-    return p - n * d.MaxLanes();
-  }
-
-  // Performs adjustment on `p` before starting the algorithm.
-  // Memrchr starts at the end and immediately calls alignment functions that
-  // expect the pointer to be adjusted backwards by one vector width.
-  PSIMD_FLATTEN static const CharType* initial_adjust_ptr(const CharType* p, size_t count) {
-    constexpr VectorTag d;
-    return p + count - d.MaxLanes();
-  }
-
-  // `align_backward_to_vec`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
-    return align_backward_to_vec<VectorTag>(s, f);
-  }
-
-  // `align_backward_to_vec_known_safe`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec_known_safe(const CharType* s, auto f) {
-    return align_backward_to_vec_known_safe<VectorTag>(s, f);
   }
 };
 
@@ -275,9 +215,9 @@ struct MemrchrSearcher {
 using namespace portable_simd;
 
 PSIMD_LIBC_FUNCTION(void*, memchr, const void* ptr, int ch, size_t count) {
-  return const_cast<void*>(search_vectorized<MemchrTraits>(
-      reinterpret_cast<const MemchrTraits::CharType*>(ptr),
-      CharAgnosticMemchrSearcher<MemchrTraits>(ch),
+  return const_cast<void*>(search_vectorized<ForwardSearch<CharTraits>>(
+      reinterpret_cast<const CharTraits::CharType*>(ptr),
+      CharAgnosticMemchrSearcher<CharTraits>(ch),
       // As of C11, calling `memchr` with a length greater than the size of the
       // buffer pointed to is well-defined _if_ the needle can be found in that
       // buffer. `wmemchr` provides no such guarantee, but treat it similarly
@@ -285,12 +225,19 @@ PSIMD_LIBC_FUNCTION(void*, memchr, const void* ptr, int ch, size_t count) {
       SearchBound(count)));
 }
 
-PSIMD_LIBC_FUNCTION(void*, memrchr, const void* ptr, int ch, size_t count) {
-  return const_cast<void*>(search_vectorized<MemrchrTraits>(
-      reinterpret_cast<const MemrchrTraits::CharType*>(ptr), MemrchrSearcher(ch),
-      // memrchr always walks to its maximum length, so we can treat it as a
-      // guarantee.
-      GuaranteedSearchBound(count)));
+PSIMD_LIBC_FUNCTION(void*, memrchr, const void* raw_ptr, int ch, size_t count) {
+  // Memrchr starts at the end and immediately calls alignment functions that
+  // expect the pointer to be adjusted backwards by one vector width; adjust
+  // `ptr` accordingly now.
+  constexpr CharTraits::VectorTag d;
+  const auto* ptr = reinterpret_cast<const CharTraits::CharType*>(raw_ptr);
+  ptr = ptr + count - d.MaxLanes();
+
+  return const_cast<void*>(
+      search_vectorized<BackwardSearch<CharTraits>>(ptr, MemrchrSearcher(ch),
+                                                    // memrchr always walks to its maximum length,
+                                                    // so we can treat it as a guarantee.
+                                                    GuaranteedSearchBound(count)));
 }
 
 PSIMD_LIBC_FUNCTION(size_t, strnlen, const char* ptr, size_t count) {
@@ -310,9 +257,10 @@ PSIMD_LIBC_FUNCTION(wchar_t*, wmemchr, const wchar_t* ptr, wchar_t ch, size_t co
     return __wmemchr_misaligned(ptr, ch, count);
   }
 
-  return const_cast<wchar_t*>(static_cast<const wchar_t*>(search_vectorized<WmemchrTraits>(
-      reinterpret_cast<const WmemchrTraits::CharType*>(ptr),
-      CharAgnosticMemchrSearcher<WmemchrTraits>(ch), SearchBound(count))));
+  return const_cast<wchar_t*>(
+      static_cast<const wchar_t*>(search_vectorized<ForwardSearch<WcharTraits>>(
+          reinterpret_cast<const WcharTraits::CharType*>(ptr),
+          CharAgnosticMemchrSearcher<WcharTraits>(ch), SearchBound(count))));
 }
 
 #if defined(__aarch64__)

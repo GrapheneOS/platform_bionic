@@ -53,6 +53,72 @@ struct WcharTraits {
   using VectorTag = portable_simd::FullVector<CharType>;
 };
 
+namespace search_impl {
+template <typename Traits>
+const void* result_from_final_vec(const typename Traits::CharType* ptr,
+                                  const hn::VFromD<typename Traits::VectorTag> vec_val,
+                                  typename Traits::CharType ch, size_t count,
+                                  optional<size_t> lanes_to_skip = {}) {
+  // If `count == 0`, we loaded `vec_val` when we shouldn't have. This is a
+  // correctness issue, since `ptr` might've been at the start of a new page.
+  PSIMD_DCHECK(count != 0);
+  return Traits::ptr_of_first(ptr, vec_val, ch, optional<size_t>{count}, lanes_to_skip)
+      .unwrap_or(nullptr);
+};
+
+template <typename Traits>
+PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s,
+                                              typename Traits::CharType ch, size_t count) {
+  using CharType = Traits::CharType;
+  using VectorTag = Traits::VectorTag;
+
+  constexpr VectorTag d;
+  PSIMD_DCHECK(count <= d.MaxLanes());
+  // Unlikely because it seems rare that people would depend on 0-sized
+  // memrchrs being a very fast case.
+  if (count == 0) [[unlikely]] {
+    return nullptr;
+  }
+
+  // We know for certain that we need 2 or fewer loads to service this request.
+  const auto [ptr, maybe_result] = Traits::align_ptr_to_vec(
+      s,
+      [&](const auto val, optional<size_t> bytes_to_skip, optional<size_t>)
+          PSIMD_FLATTEN -> optional<const void*> {
+            // If we loaded `ptr` directly, one vector op is all this will
+            // take.
+            if (!bytes_to_skip.has_value()) {
+              return optional{result_from_final_vec<Traits>(s, val, ch, count)};
+            }
+
+            // If pointers are properly aligned, we should never load a partial
+            // CharType.
+            PSIMD_DCHECK(*bytes_to_skip % sizeof(CharType) == 0);
+
+            const size_t lanes_to_skip = *bytes_to_skip / sizeof(CharType);
+            // Reiterating from `align_forward_to_vec`, this is expected to
+            // be inlined such that `lanes_to_skip.has_value()` always
+            // trivially folds to a constant.
+            if (const optional<const void*> x = Traits::ptr_of_first(
+                    s, val, ch, optional<size_t>{count}, optional<size_t>{lanes_to_skip})) {
+              return x;
+            }
+
+            const auto lanes_read = d.MaxLanes() - lanes_to_skip;
+            if (lanes_read >= count) {
+              return optional<const void*>{nullptr};
+            }
+
+            count -= lanes_read;
+            return {};
+          });
+
+  if (maybe_result) {
+    return *maybe_result;
+  }
+  return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, count);
+}
+
 template <typename Traits>
 PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharType* s,
                                                    typename Traits::CharType ch, size_t count) {
@@ -62,60 +128,8 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
   constexpr VectorTag d;
 
   s = Traits::initial_adjust_ptr(s, count);
-
-  const auto result_from_final_vec = [ch](const CharType* ptr, const auto vec_val, size_t count,
-                                          optional<size_t> lanes_to_skip = {}) -> const void* {
-    // If `count == 0`, we loaded `vec_val` when we shouldn't have. This is a
-    // correctness issue, since `ptr` might've been at the start of a new page.
-    PSIMD_DCHECK(count != 0);
-    return Traits::ptr_of_first(ptr, vec_val, ch, optional<size_t>{count}, lanes_to_skip)
-        .unwrap_or(nullptr);
-  };
-
   if (count <= d.MaxLanes()) {
-    // Unlikely because it seems rare that people would depend on 0-sized
-    // memrchrs being a very fast case.
-    if (count == 0) [[unlikely]] {
-      return nullptr;
-    }
-
-    // We know for certain that we need 2 or fewer loads to service this request.
-    const auto [ptr, maybe_result] = Traits::align_ptr_to_vec(
-        s,
-        [&](const auto val, optional<size_t> bytes_to_skip, optional<size_t>)
-            PSIMD_FLATTEN -> optional<const void*> {
-              // If we loaded `ptr` directly, one vector op is all this will
-              // take.
-              if (!bytes_to_skip.has_value()) {
-                return optional{result_from_final_vec(s, val, count)};
-              }
-
-              // If pointers are properly aligned, we should never load a partial
-              // CharType.
-              PSIMD_DCHECK(*bytes_to_skip % sizeof(CharType) == 0);
-
-              const size_t lanes_to_skip = *bytes_to_skip / sizeof(CharType);
-              // Reiterating from `align_forward_to_vec`, this is expected to
-              // be inlined such that `lanes_to_skip.has_value()` always
-              // trivially folds to a constant.
-              if (const optional<const void*> x = Traits::ptr_of_first(
-                      s, val, ch, optional<size_t>{count}, optional<size_t>{lanes_to_skip})) {
-                return x;
-              }
-
-              const auto lanes_read = d.MaxLanes() - lanes_to_skip;
-              if (lanes_read >= count) {
-                return optional<const void*>{nullptr};
-              }
-
-              count -= lanes_read;
-              return {};
-            });
-
-    if (maybe_result) {
-      return *maybe_result;
-    }
-    return result_from_final_vec(ptr, Load(d, ptr), count);
+    return two_or_fewer<Traits>(s, ch, count);
   }
 
   auto align_func = [&](auto val, optional<size_t> bytes_to_skip, optional<size_t> overlap_bytes)
@@ -176,7 +190,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
     }
 
     if (const size_t residual_count = count % d.MaxLanes()) {
-      return result_from_final_vec(ptr, Load(d, ptr), residual_count);
+      return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, residual_count);
     }
     return nullptr;
   }
@@ -290,12 +304,18 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
       [[fallthrough]];
     case 0:
       if (const size_t residual_count = count % d.MaxLanes()) {
-        return result_from_final_vec(ptr, Load(d, ptr), residual_count);
+        return result_from_final_vec<Traits>(ptr, Load(d, ptr), ch, residual_count);
       }
       return nullptr;
     default:
       __builtin_unreachable();
   }
 }
+}  // namespace search_impl
+
+// search_vectorized should stick to its namespace with its own helpers for
+// convenience, but always qualifying
+// portable_simd::search_impl::search_vectorized is a bit repetitive.
+using search_impl::search_vectorized;
 }  // namespace
 }  // namespace portable_simd

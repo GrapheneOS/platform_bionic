@@ -53,6 +53,17 @@ struct WcharTraits {
   using VectorTag = portable_simd::FullVector<CharType>;
 };
 
+struct UCharTraits {
+  using CharType = uint8_t;
+  using VectorTag = portable_simd::FullVector<CharType>;
+};
+
+struct UWcharTraits {
+  using CharType = uint32_t;
+  static_assert(sizeof(CharType) == sizeof(wchar_t));
+  using VectorTag = portable_simd::FullVector<CharType>;
+};
+
 // The `search_vectorized` implementation needs a Searcher. These look like:
 //
 // struct Searcher {

@@ -39,6 +39,7 @@ extern "C" wchar_t* __wmemchr_misaligned(const wchar_t*, wchar_t, size_t);
 
 namespace portable_simd {
 namespace {
+
 // All functions here share a 'driver' implementation, with a `Traits` object
 // to encapsulate their differences.
 template <typename Traits>
@@ -61,23 +62,44 @@ struct CharAgnosticMemchrTraits {
   // Performs adjustment on `p` before starting the algorithm. Memchr starts at `p`.
   PSIMD_FLATTEN static const CharType* initial_adjust_ptr(const CharType* p, size_t) { return p; }
 
-  // Given a scalar mask indicating which vector element(s) matched our target
-  // character, return the offset from the vector pointer of the closest
-  // match.
-  PSIMD_FLATTEN static size_t lane_offset_of_first(ScalarMaskForD<VectorTag> mask) {
-    return stdc_trailing_zeros(mask);
+  // `align_forward_to_vec`.
+  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
+    return align_forward_to_vec<VectorTag>(s, f);
   }
 
-  // Returns the pointer to the closest element in `val` equal to `ch`,
-  // provided `val` was loaded from `ptr - lanes_to_skip`. If `count` is
-  // non-empty, this will ignore any elements in the highest `count` lanes of
-  // `val`.
-  PSIMD_FLATTEN static optional<const void*> ptr_of_first(const CharType* ptr,
-                                                          hn::VFromD<VectorTag> val, CharType ch,
-                                                          optional<size_t> count = {},
-                                                          optional<size_t> lanes_to_skip = {}) {
+  // Since the max length is never guaranteed, 'known safe' isn't possible.
+  __attribute__((diagnose_if(true, "This is unsafe, and should never be called",
+                             "error"))) static auto
+  align_ptr_to_vec_known_safe(auto...) {
+    __builtin_unreachable();
+  }
+};
+
+// NOTE: "3 checks per loop," was chosen based on experimentation on Brya,
+// which ships with chips like the 2024 Intel Core 3 100U. 2 loads was as
+// much as 1.1x slower on very long inputs. There was no obvious
+// improvement in doing 4 per loop.
+//
+// That said, do 4 checks per loop if the size isn't a guaranteed
+// upper-bound. It needs to be _some_ power of two, since the batches below
+// can't safely cross a page boundary.
+constexpr static size_t kMemchrBatchSize = 4;
+constexpr static size_t kMemrchrBatchSize = 3;
+
+template <typename CharTraits>
+struct CharAgnosticMemchrSearcher {
+  using CharType = CharTraits::CharType;
+  using VectorTag = CharTraits::VectorTag;
+
+  constexpr static size_t kBatchSize = kMemchrBatchSize;
+
+  CharAgnosticMemchrSearcher(CharType needle) : ch_(needle) {}
+
+  PSIMD_FLATTEN optional<const void*> find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
+                                                     optional<size_t> count = {},
+                                                     optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
-    const auto all_ch = Set(d, ch);
+    const auto all_ch = Set(d, ch_);
     const size_t raw_eq_mask = BitsFromMask(d, all_ch == val);
     size_t eq_mask = raw_eq_mask >> lanes_to_skip.unwrap_or(0);
 
@@ -90,19 +112,47 @@ struct CharAgnosticMemchrTraits {
       return {};
     }
 
-    return optional<const void*>{ptr + lane_offset_of_first(eq_mask)};
+    return ptr_plus_mask_offset(ptr, eq_mask);
   }
 
-  // `align_forward_to_vec`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
-    return align_forward_to_vec<VectorTag>(s, f);
+  PSIMD_FLATTEN optional<const void*> find_result_in_batch(
+      const CharType* ptr, hn::VFromD<VectorTag> (&val)[kBatchSize]) {
+    constexpr VectorTag d;
+    const auto needle = Set(d, ch_);
+    hn::MFromD<VectorTag> equal_results[kBatchSize];
+#pragma unroll
+    for (size_t i = 0; i < kBatchSize; ++i) {
+      equal_results[i] = val[i] == needle;
+    }
+
+    auto merged_eq = Or(equal_results[0], equal_results[1]);
+#pragma unroll
+    for (size_t i = 2; i < kBatchSize; ++i) {
+      merged_eq = Or(merged_eq, equal_results[i]);
+    }
+
+    const size_t eq_bits = BitsFromMask(d, merged_eq);
+    if (!eq_bits) {
+      return {};
+    }
+
+#pragma unroll
+    for (size_t i = 0; i < kBatchSize - 1; ++i) {
+      if (const size_t m = BitsFromMask(d, equal_results[i])) {
+        return ptr_plus_mask_offset(ptr, m);
+      }
+      ptr += d.MaxLanes();
+    }
+    // We know any equal bits applied to the last vec.
+    return ptr_plus_mask_offset(ptr, eq_bits);
   }
 
-  // Since the max length is never guaranteed, 'known safe' isn't possible.
-  __attribute__((diagnose_if(true, "This is unsafe, and should never be called",
-                             "error"))) static auto
-  align_ptr_to_vec_known_safe(auto...) {
-    __builtin_unreachable();
+ private:
+  const CharType ch_;
+
+  PSIMD_FLATTEN static optional<const void*> ptr_plus_mask_offset(const CharType* ptr,
+                                                                  ScalarMaskForD<VectorTag> m) {
+    return optional<const void*>{ptr + stdc_trailing_zeros(m)};
   }
 };
 
@@ -130,26 +180,30 @@ struct MemrchrTraits : CharTraits {
     return p + count - d.MaxLanes();
   }
 
-  // Given a scalar mask indicating which vector element(s) matched our target
-  // character, return the offset from the vector pointer of the farthest
-  // match.
-  PSIMD_FLATTEN static size_t lane_offset_of_first(ScalarMaskForD<VectorTag> mask) {
-    constexpr VectorTag d;
-    const size_t leading_zeros = stdc_leading_zeros(mask);
-    const size_t distance_of_one = leading_zeros + 1;
-    const size_t offset_from_start = d.MaxLanes() - distance_of_one;
-    return offset_from_start;
+  // `align_backward_to_vec`.
+  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
+    return align_backward_to_vec<VectorTag>(s, f);
   }
 
-  // Returns the pointer to the farthest element in `val` equal to `ch`,
-  // provided `val` was loaded from `ptr - lanes_to_skip`. If `count` is
-  // non-empty, this will ignore any elements in the lowest `count` lanes of `val`.
-  PSIMD_FLATTEN static optional<const void*> ptr_of_first(const CharType* ptr,
-                                                          hn::VFromD<VectorTag> val, CharType ch,
-                                                          optional<size_t> count = {},
-                                                          optional<size_t> lanes_to_skip = {}) {
+  // `align_backward_to_vec_known_safe`.
+  PSIMD_FLATTEN static auto align_ptr_to_vec_known_safe(const CharType* s, auto f) {
+    return align_backward_to_vec_known_safe<VectorTag>(s, f);
+  }
+};
+
+struct MemrchrSearcher {
+  using CharType = CharTraits::CharType;
+  using VectorTag = CharTraits::VectorTag;
+
+  constexpr static size_t kBatchSize = kMemrchrBatchSize;
+
+  MemrchrSearcher(CharType needle) : ch_(needle) {}
+
+  PSIMD_FLATTEN optional<const void*> find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
+                                                     optional<size_t> count = {},
+                                                     optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
-    const auto all_ch = Set(d, ch);
+    const auto all_ch = Set(d, ch_);
 
     // NOTE: The size of this type is important; this code ends up simpler if we
     // can rely on this mask only ever containing bits that correspond with
@@ -177,33 +231,68 @@ struct MemrchrTraits : CharTraits {
     if (!eq_mask) {
       return {};
     }
-    return optional<const void*>{ptr + lane_offset_of_first(eq_mask)};
+    return ptr_plus_mask_offset(ptr, eq_mask);
   }
 
-  // `align_backward_to_vec`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec(const CharType* s, auto f) {
-    return align_backward_to_vec<VectorTag>(s, f);
+  PSIMD_FLATTEN optional<const void*> find_result_in_batch(
+      const CharType* ptr, hn::VFromD<VectorTag> (&val)[kBatchSize]) {
+    constexpr VectorTag d;
+    const auto needle = Set(d, ch_);
+    hn::MFromD<VectorTag> equal_results[kBatchSize];
+#pragma unroll
+    for (size_t i = 0; i < kBatchSize; ++i) {
+      equal_results[i] = val[i] == needle;
+    }
+
+    auto merged_eq = Or(equal_results[0], equal_results[1]);
+#pragma unroll
+    for (size_t i = 2; i < kBatchSize; ++i) {
+      merged_eq = Or(merged_eq, equal_results[i]);
+    }
+
+    const size_t eq_bits = BitsFromMask(d, merged_eq);
+    if (!eq_bits) {
+      return {};
+    }
+
+#pragma unroll
+    for (size_t i = 0; i < kBatchSize - 1; ++i) {
+      if (const size_t m = BitsFromMask(d, equal_results[i])) {
+        return ptr_plus_mask_offset(ptr, m);
+      }
+      ptr -= d.MaxLanes();
+    }
+    // We know any equal bits applied to the last vec.
+    return ptr_plus_mask_offset(ptr, eq_bits);
   }
 
-  // `align_backward_to_vec_known_safe`.
-  PSIMD_FLATTEN static auto align_ptr_to_vec_known_safe(const CharType* s, auto f) {
-    return align_backward_to_vec_known_safe<VectorTag>(s, f);
+ private:
+  const CharType ch_;
+
+  PSIMD_FLATTEN static optional<const void*> ptr_plus_mask_offset(const CharType* ptr,
+                                                                  ScalarMaskForD<VectorTag> m) {
+    constexpr VectorTag d;
+    const size_t leading_zeros = stdc_leading_zeros(m);
+    const size_t distance_of_one = leading_zeros + 1;
+    const size_t offset_from_start = d.MaxLanes() - distance_of_one;
+    return optional<const void*>{ptr + offset_from_start};
   }
 };
 
 }  // namespace
 }  // namespace portable_simd
 
+using namespace portable_simd;
+
 PSIMD_LIBC_FUNCTION(void*, memchr, const void* ptr, int ch, size_t count) {
-  using portable_simd::MemchrTraits;
-  return const_cast<void*>(portable_simd::search_vectorized<MemchrTraits>(
-      reinterpret_cast<const MemchrTraits::CharType*>(ptr), ch, count));
+  return const_cast<void*>(
+      search_vectorized<MemchrTraits>(reinterpret_cast<const MemchrTraits::CharType*>(ptr),
+                                      CharAgnosticMemchrSearcher<MemchrTraits>(ch), count));
 }
 
 PSIMD_LIBC_FUNCTION(void*, memrchr, const void* ptr, int ch, size_t count) {
-  using portable_simd::MemrchrTraits;
-  return const_cast<void*>(portable_simd::search_vectorized<MemrchrTraits>(
-      reinterpret_cast<const MemrchrTraits::CharType*>(ptr), ch, count));
+  return const_cast<void*>(search_vectorized<MemrchrTraits>(
+      reinterpret_cast<const MemrchrTraits::CharType*>(ptr), MemrchrSearcher(ch), count));
 }
 
 PSIMD_LIBC_FUNCTION(size_t, strnlen, const char* ptr, size_t count) {
@@ -216,8 +305,6 @@ PSIMD_LIBC_FUNCTION(size_t, strnlen, const char* ptr, size_t count) {
 }
 
 PSIMD_LIBC_FUNCTION(wchar_t*, wmemchr, const wchar_t* ptr, wchar_t ch, size_t count) {
-  using portable_simd::WmemchrTraits;
-
   // We might have received a misaligned pointer. Support that with a slow case
   // if needed. It's expected that the 99% case will be properly-aligned, so no
   // meaningful effort is put into making the misaligned case fast.
@@ -225,9 +312,9 @@ PSIMD_LIBC_FUNCTION(wchar_t*, wmemchr, const wchar_t* ptr, wchar_t ch, size_t co
     return __wmemchr_misaligned(ptr, ch, count);
   }
 
-  return const_cast<wchar_t*>(
-      static_cast<const wchar_t*>(portable_simd::search_vectorized<WmemchrTraits>(
-          reinterpret_cast<const WmemchrTraits::CharType*>(ptr), ch, count)));
+  return const_cast<wchar_t*>(static_cast<const wchar_t*>(
+      search_vectorized<WmemchrTraits>(reinterpret_cast<const WmemchrTraits::CharType*>(ptr),
+                                       CharAgnosticMemchrSearcher<WmemchrTraits>(ch), count)));
 }
 
 #if defined(__aarch64__)

@@ -47,12 +47,6 @@ struct CharAgnosticMemchrTraits {
   using CharType = Traits::CharType;
   using VectorTag = Traits::VectorTag;
 
-  // As of C11, calling `memchr` with a length greater than the size of the
-  // buffer pointed to is well-defined _if_ the needle can be found in that
-  // buffer. `wmemchr` provides no such guarantee, but treat it similarly
-  // anyway for simplicity.
-  constexpr static bool kIsMaxLengthGuaranteed = false;
-
   // Advance `ptr` in the direction of this memchr.
   PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
     constexpr VectorTag d;
@@ -162,10 +156,6 @@ struct MemchrTraits : CharAgnosticMemchrTraits<CharTraits> {};
 struct WmemchrTraits : CharAgnosticMemchrTraits<WcharTraits> {};
 
 struct MemrchrTraits : CharTraits {
-  // memrchr always walks to its maximum length, so we can treat it as a
-  // guarantee.
-  constexpr static bool kIsMaxLengthGuaranteed = true;
-
   // Advance `ptr` in the direction of this memchr.
   PSIMD_FLATTEN static const CharType* advance_ptr(const CharType* p, size_t n = 1) {
     constexpr VectorTag d;
@@ -285,14 +275,22 @@ struct MemrchrSearcher {
 using namespace portable_simd;
 
 PSIMD_LIBC_FUNCTION(void*, memchr, const void* ptr, int ch, size_t count) {
-  return const_cast<void*>(
-      search_vectorized<MemchrTraits>(reinterpret_cast<const MemchrTraits::CharType*>(ptr),
-                                      CharAgnosticMemchrSearcher<MemchrTraits>(ch), count));
+  return const_cast<void*>(search_vectorized<MemchrTraits>(
+      reinterpret_cast<const MemchrTraits::CharType*>(ptr),
+      CharAgnosticMemchrSearcher<MemchrTraits>(ch),
+      // As of C11, calling `memchr` with a length greater than the size of the
+      // buffer pointed to is well-defined _if_ the needle can be found in that
+      // buffer. `wmemchr` provides no such guarantee, but treat it similarly
+      // anyway for simplicity.
+      SearchBound(count)));
 }
 
 PSIMD_LIBC_FUNCTION(void*, memrchr, const void* ptr, int ch, size_t count) {
   return const_cast<void*>(search_vectorized<MemrchrTraits>(
-      reinterpret_cast<const MemrchrTraits::CharType*>(ptr), MemrchrSearcher(ch), count));
+      reinterpret_cast<const MemrchrTraits::CharType*>(ptr), MemrchrSearcher(ch),
+      // memrchr always walks to its maximum length, so we can treat it as a
+      // guarantee.
+      GuaranteedSearchBound(count)));
 }
 
 PSIMD_LIBC_FUNCTION(size_t, strnlen, const char* ptr, size_t count) {
@@ -312,9 +310,9 @@ PSIMD_LIBC_FUNCTION(wchar_t*, wmemchr, const wchar_t* ptr, wchar_t ch, size_t co
     return __wmemchr_misaligned(ptr, ch, count);
   }
 
-  return const_cast<wchar_t*>(static_cast<const wchar_t*>(
-      search_vectorized<WmemchrTraits>(reinterpret_cast<const WmemchrTraits::CharType*>(ptr),
-                                       CharAgnosticMemchrSearcher<WmemchrTraits>(ch), count)));
+  return const_cast<wchar_t*>(static_cast<const wchar_t*>(search_vectorized<WmemchrTraits>(
+      reinterpret_cast<const WmemchrTraits::CharType*>(ptr),
+      CharAgnosticMemchrSearcher<WmemchrTraits>(ch), SearchBound(count))));
 }
 
 #if defined(__aarch64__)

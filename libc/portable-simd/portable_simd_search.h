@@ -82,6 +82,31 @@ struct WcharTraits {
 //                                        optional<size_t> lanes_to_skip = {});
 //};
 
+// Further, they need a Bound. These generally fall into one of three categories, below:
+// - Bounded, with non-guaranteed length (SearchBound)
+// - Bounded, with guaranteed length (GuaranteedSearchBound)
+// - Unbounded (not yet implemented)
+
+struct SearchBound {
+  constexpr static bool kIsMaxLengthGuaranteed = false;
+
+  PSIMD_FLATTEN SearchBound(size_t count) : count(count) {}
+
+  PSIMD_FLATTEN size_t remaining_elems() const { return count; }
+
+  PSIMD_FLATTEN void subtract_elems(size_t n) {
+    PSIMD_DCHECK(n <= remaining_elems());
+    count -= n;
+  }
+
+ private:
+  size_t count;
+};
+
+struct GuaranteedSearchBound : SearchBound {
+  constexpr static bool kIsMaxLengthGuaranteed = true;
+};
+
 namespace search_impl {
 template <typename Traits, typename Searcher>
 const void* result_from_final_vec(const typename Traits::CharType* ptr,
@@ -148,23 +173,9 @@ PSIMD_FLATTEN static const void* two_or_fewer(const typename Traits::CharType* s
   return result_from_final_vec<Traits>(ptr, Load(d, ptr), searcher, count);
 }
 
-struct SearchBound {
-  PSIMD_FLATTEN SearchBound(size_t count) : count(count) {}
-
-  PSIMD_FLATTEN size_t remaining_elems() const { return count; }
-
-  PSIMD_FLATTEN void subtract_elems(size_t n) {
-    PSIMD_DCHECK(n <= remaining_elems());
-    count -= n;
-  }
-
- private:
-  size_t count;
-};
-
-template <typename Traits, typename Searcher>
+template <typename Traits, typename Searcher, typename Bound>
 PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharType* s,
-                                                   Searcher searcher, SearchBound bound) {
+                                                   Searcher searcher, Bound bound) {
   using CharType = Traits::CharType;
   using VectorTag = Traits::VectorTag;
 
@@ -205,7 +216,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
   };
 
   GenericAlignResult<VectorTag, optional<const void*>> first_align_result;
-  if constexpr (Traits::kIsMaxLengthGuaranteed) {
+  if constexpr (Bound::kIsMaxLengthGuaranteed) {
     first_align_result = Traits::align_ptr_to_vec_known_safe(s, align_func);
   } else {
     first_align_result = Traits::align_ptr_to_vec(s, align_func);
@@ -254,7 +265,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
   constexpr size_t unrolled_loop_size = 4;
 
   if (full_vector_loads_remaining >= unrolled_loop_size) {
-    static_assert(Traits::kIsMaxLengthGuaranteed || __builtin_popcount(Searcher::kBatchSize) == 1,
+    static_assert(Bound::kIsMaxLengthGuaranteed || __builtin_popcount(Searcher::kBatchSize) == 1,
                   "If the max length isn't guaranteed, batch size must be a power of two!");
     static_assert(Searcher::kBatchSize > 1,
                   "Only searches with meaningful batches are supported at the moment.");
@@ -262,7 +273,7 @@ PSIMD_FLATTEN static const void* search_vectorized(const typename Traits::CharTy
                   "Search batches can't exceed the post-loop unrolled loop size.");
 
     // Be sure to align.
-    if constexpr (!Traits::kIsMaxLengthGuaranteed) {
+    if constexpr (!Bound::kIsMaxLengthGuaranteed) {
       constexpr size_t misaligned_mask = vector_align(d) * Searcher::kBatchSize - 1;
       // Bring us to a correct multiple-of-vector-size alignment...
 #pragma unroll

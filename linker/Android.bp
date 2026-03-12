@@ -456,6 +456,16 @@ cc_binary {
     stem: "linker",
 }
 
+cc_binary {
+    name: "linker.ota_recovery",
+    defaults: [
+        "linker_binary_defaults",
+    ],
+
+    ota_recovery_ramdisk: true,
+    stem: "linker",
+}
+
 // ========================================================
 // assorted modules
 // ========================================================

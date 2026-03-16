@@ -92,6 +92,18 @@ DEFINE_IFUNC_FOR(__memset_chk) {
 }
 __MEMSET_CHK_SHIM()
 
+DEFINE_IFUNC_FOR(strchr) {
+  if (cpu_supports_x86_64_v3()) RETURN_FUNC(strchr_func_t, portable_simd_strchr_avx2);
+  RETURN_FUNC(strchr_func_t, portable_simd_strchr_sse);
+}
+STRCHR_SHIM()
+
+DEFINE_IFUNC_FOR(strchrnul) {
+  if (cpu_supports_x86_64_v3()) RETURN_FUNC(strchrnul_func_t, portable_simd_strchrnul_avx2);
+  RETURN_FUNC(strchrnul_func_t, portable_simd_strchrnul_sse);
+}
+STRCHRNUL_SHIM()
+
 DEFINE_IFUNC_FOR(strlen) {
   if (cpu_supports_x86_64_v3()) RETURN_FUNC(strlen_func_t, portable_simd_strlen_avx2);
   RETURN_FUNC(strlen_func_t, portable_simd_strlen_sse);

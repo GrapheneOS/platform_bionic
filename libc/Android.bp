@@ -766,6 +766,7 @@ cc_defaults {
         x86_64: {
             srcs: [
                 "portable-simd/memchr.cpp",
+                "portable-simd/strchr.cpp",
                 "portable-simd/strlen.cpp",
                 "portable-simd/strspn.cpp",
             ],
@@ -1265,7 +1266,6 @@ cc_library_static {
                 "arch-x86_64/string/sse4-memcmp-slm.S",
                 "arch-x86_64/string/ssse3-strcmp-slm.S",
                 "arch-x86_64/string/ssse3-strncmp-slm.S",
-                "arch-x86_64/string/strchr.S",
                 "arch-x86_64/string/strrchr.S",
             ],
             whole_static_libs: [
@@ -2277,7 +2277,6 @@ cc_library_static {
                 "arch-x86_64/string/sse4-memcmp-slm.S",
                 "arch-x86_64/string/ssse3-strcmp-slm.S",
                 "arch-x86_64/string/ssse3-strncmp-slm.S",
-                "arch-x86_64/string/strchr.S",
                 "arch-x86_64/string/strrchr.S",
             ],
             whole_static_libs: [

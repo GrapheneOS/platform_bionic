@@ -846,6 +846,7 @@ cc_defaults {
             ],
             srcs: [
                 "portable-simd/memchr.cpp",
+                "portable-simd/strchr.cpp",
                 "portable-simd/strlen.cpp",
             ],
         },

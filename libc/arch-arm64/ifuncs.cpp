@@ -124,6 +124,15 @@ DEFINE_IFUNC_FOR(strchr) {
 }
 STRCHR_SHIM()
 
+DEFINE_IFUNC_FOR(__strchr_chk) {
+  if (arg->_hwcap2 & HWCAP2_MTE) {
+    RETURN_FUNC(__strchr_chk_func_t, portable_simd___strchr_chk_neon_mte);
+  } else {
+    RETURN_FUNC(__strchr_chk_func_t, portable_simd___strchr_chk_neon);
+  }
+}
+__STRCHR_CHK_SHIM()
+
 DEFINE_IFUNC_FOR(strchrnul) {
   if (arg->_hwcap2 & HWCAP2_MTE) {
     RETURN_FUNC(strchrnul_func_t, __strchrnul_aarch64_mte);
@@ -174,6 +183,15 @@ DEFINE_IFUNC_FOR(strrchr) {
   }
 }
 STRRCHR_SHIM()
+
+DEFINE_IFUNC_FOR(__strrchr_chk) {
+  if (arg->_hwcap2 & HWCAP2_MTE) {
+    RETURN_FUNC(__strrchr_chk_func_t, portable_simd___strrchr_chk_neon_mte);
+  } else {
+    RETURN_FUNC(__strrchr_chk_func_t, portable_simd___strrchr_chk_neon);
+  }
+}
+__STRRCHR_CHK_SHIM()
 
 DEFINE_IFUNC_FOR(wcslen) {
   if (arg->_hwcap2 & HWCAP2_MTE) {

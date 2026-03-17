@@ -98,6 +98,12 @@ DEFINE_IFUNC_FOR(strchr) {
 }
 STRCHR_SHIM()
 
+DEFINE_IFUNC_FOR(__strchr_chk) {
+  if (cpu_supports_x86_64_v3()) RETURN_FUNC(__strchr_chk_func_t, portable_simd___strchr_chk_avx2);
+  RETURN_FUNC(__strchr_chk_func_t, portable_simd___strchr_chk_sse);
+}
+__STRCHR_CHK_SHIM()
+
 DEFINE_IFUNC_FOR(strchrnul) {
   if (cpu_supports_x86_64_v3()) RETURN_FUNC(strchrnul_func_t, portable_simd_strchrnul_avx2);
   RETURN_FUNC(strchrnul_func_t, portable_simd_strchrnul_sse);
@@ -121,6 +127,12 @@ DEFINE_IFUNC_FOR(strrchr) {
   RETURN_FUNC(strrchr_func_t, portable_simd_strrchr_sse);
 }
 STRRCHR_SHIM()
+
+DEFINE_IFUNC_FOR(__strrchr_chk) {
+  if (cpu_supports_x86_64_v3()) RETURN_FUNC(__strrchr_chk_func_t, portable_simd___strrchr_chk_avx2);
+  RETURN_FUNC(__strrchr_chk_func_t, portable_simd___strrchr_chk_sse);
+}
+__STRRCHR_CHK_SHIM()
 
 DEFINE_IFUNC_FOR(wcslen) {
   if (cpu_supports_x86_64_v3()) RETURN_FUNC(wcslen_func_t, portable_simd_wcslen_avx2);

@@ -33,6 +33,7 @@
 #include "portable_simd_detail.h"
 #include "portable_simd_exports.h"
 #include "portable_simd_search.h"
+#include "private/bionic_fortify.h"
 
 namespace portable_simd {
 namespace {
@@ -53,14 +54,14 @@ struct StrchrnulSearcher {
                                       optional<size_t> count = {},
                                       optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
-
-    // We should never be bound by count, since this algorithm is unbounded.
-    PSIMD_DCHECK(!count.has_value());
-
     const auto all_zero = Zero(d);
     const auto all_ch = Set(d, ch_);
     const size_t raw_eq_mask = BitsFromMask(d, Or(all_ch == val, all_zero == val));
     size_t eq_mask = raw_eq_mask >> lanes_to_skip.unwrap_or(0);
+
+    if (count) {
+      eq_mask &= (1ul << *count) - 1;
+    }
 
     if (!eq_mask) {
       return {};
@@ -113,15 +114,17 @@ struct StrrchrSearcher {
                                       optional<size_t> count = {},
                                       optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
-
-    // We should never be bound by count, since this algorithm is unbounded.
-    PSIMD_DCHECK(!count.has_value());
-
     size_t zero_mask = BitsFromMask(d, val == Zero(d));
     size_t ch_mask = BitsFromMask(d, val == Set(d, ch_));
     if (lanes_to_skip) {
       zero_mask >>= *lanes_to_skip;
       ch_mask >>= *lanes_to_skip;
+    }
+
+    if (count) {
+      const size_t count_mask = (1ul << *count) - 1;
+      zero_mask &= count_mask;
+      ch_mask &= count_mask;
     }
 
     if (zero_mask) {
@@ -217,6 +220,20 @@ PSIMD_LIBC_FUNCTION(char*, strchr, const char* s_raw, int c) {
   return result;
 }
 
+PSIMD_LIBC_FUNCTION(char*, __strchr_chk, const char* s_raw, int c, size_t s_len) {
+  const auto* s = reinterpret_cast<const CharTraits::CharType*>(s_raw);
+  optional<const CharTraits::CharType*> maybe_result =
+      search_vectorized<ForwardSearch<CharTraits>>(s, StrchrnulSearcher(c), SearchBound(s_len));
+  if (!maybe_result) [[unlikely]] {
+    __fortify_fatal("strchr: prevented read past end of buffer");
+  }
+  const char* result = reinterpret_cast<const char*>(*maybe_result);
+  if (*result != c) {
+    return nullptr;
+  }
+  return const_cast<char*>(result);
+}
+
 PSIMD_LIBC_FUNCTION(char*, strrchr, const char* s_raw, int c) {
   const auto* s = reinterpret_cast<const CharTraits::CharType*>(s_raw);
   // Note that this is a forward search since we don't know how long the string
@@ -226,7 +243,21 @@ PSIMD_LIBC_FUNCTION(char*, strrchr, const char* s_raw, int c) {
   return const_cast<char*>(reinterpret_cast<const char*>(result));
 }
 
+PSIMD_LIBC_FUNCTION(char*, __strrchr_chk, const char* s_raw, int c, size_t s_len) {
+  const auto* s = reinterpret_cast<const CharTraits::CharType*>(s_raw);
+  // Note that this is a forward search since we don't know how long the string
+  // will be.
+  optional<const CharTraits::CharType*> maybe_result =
+      search_vectorized<ForwardSearch<CharTraits>>(s, StrrchrSearcher(c), SearchBound(s_len));
+  if (!maybe_result) [[unlikely]] {
+    __fortify_fatal("strrchr: prevented read past end of buffer");
+  }
+  return const_cast<char*>(reinterpret_cast<const char*>(*maybe_result));
+}
+
 #if defined(__x86_64__)
+PSIMD_MAYBE_STRONG_ALIAS(__strchr_chk);
+PSIMD_MAYBE_STRONG_ALIAS(__strrchr_chk);
 PSIMD_MAYBE_STRONG_ALIAS(strchr);
 PSIMD_MAYBE_STRONG_ALIAS(strchrnul);
 PSIMD_MAYBE_STRONG_ALIAS(strrchr);

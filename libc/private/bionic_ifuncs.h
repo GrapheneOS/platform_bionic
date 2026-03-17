@@ -146,6 +146,12 @@ typedef char* strchr_func_t(const char*, int);
 #define STRCHR_SHIM() \
   DEFINE_STATIC_SHIM(char* strchr(const char* src, int ch) { FORWARD(strchr)(src, ch); })
 
+typedef char* __strchr_chk_func_t(const char*, int, size_t);
+#define __STRCHR_CHK_SHIM()                                                  \
+  DEFINE_STATIC_SHIM(char* __strchr_chk(const char* src, int ch, size_t n) { \
+    FORWARD(__strchr_chk)(src, ch, n);                                       \
+  })
+
 typedef char* strchrnul_func_t(const char*, int);
 #define STRCHRNUL_SHIM() \
   DEFINE_STATIC_SHIM(char* strchrnul(const char* src, int ch) { FORWARD(strchrnul)(src, ch); })
@@ -192,6 +198,12 @@ typedef size_t strnlen_func_t(const char*, size_t);
 typedef char* strrchr_func_t(const char*, int);
 #define STRRCHR_SHIM() \
   DEFINE_STATIC_SHIM(char* strrchr(const char* src, int ch) { FORWARD(strrchr)(src, ch); })
+
+typedef char* __strrchr_chk_func_t(const char*, int, size_t);
+#define __STRRCHR_CHK_SHIM()                                                  \
+  DEFINE_STATIC_SHIM(char* __strrchr_chk(const char* src, int ch, size_t n) { \
+    FORWARD(__strrchr_chk)(src, ch, n);                                       \
+  })
 
 typedef size_t wcslen_func_t(const wchar_t*);
 #define WCSLEN_SHIM() \

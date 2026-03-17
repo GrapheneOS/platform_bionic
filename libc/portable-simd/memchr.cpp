@@ -53,6 +53,7 @@ constexpr static size_t kMemrchrBatchSize = 3;
 
 template <typename CharTraits>
 struct CharAgnosticMemchrSearcher {
+  using Result = optional<const void*>;
   using CharType = CharTraits::CharType;
   using VectorTag = CharTraits::VectorTag;
 
@@ -60,9 +61,9 @@ struct CharAgnosticMemchrSearcher {
 
   CharAgnosticMemchrSearcher(CharType needle) : ch_(needle) {}
 
-  PSIMD_FLATTEN optional<const void*> find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
-                                                     optional<size_t> count = {},
-                                                     optional<size_t> lanes_to_skip = {}) {
+  PSIMD_FLATTEN Result find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
+                                      optional<size_t> count = {},
+                                      optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
     const auto all_ch = Set(d, ch_);
     const size_t raw_eq_mask = BitsFromMask(d, all_ch == val);
@@ -80,8 +81,8 @@ struct CharAgnosticMemchrSearcher {
     return ptr_plus_mask_offset(ptr, eq_mask);
   }
 
-  PSIMD_FLATTEN optional<const void*> find_result_in_batch(
-      const CharType* ptr, hn::VFromD<VectorTag> (&val)[kBatchSize]) {
+  PSIMD_FLATTEN Result find_result_in_batch(const CharType* ptr,
+                                            hn::VFromD<VectorTag> (&val)[kBatchSize]) {
     constexpr VectorTag d;
     const auto needle = Set(d, ch_);
     hn::MFromD<VectorTag> equal_results[kBatchSize];
@@ -117,11 +118,12 @@ struct CharAgnosticMemchrSearcher {
 
   PSIMD_FLATTEN static optional<const void*> ptr_plus_mask_offset(const CharType* ptr,
                                                                   ScalarMaskForD<VectorTag> m) {
-    return optional<const void*>{ptr + stdc_trailing_zeros(m)};
+    return Result{ptr + stdc_trailing_zeros(m)};
   }
 };
 
 struct MemrchrSearcher {
+  using Result = optional<const void*>;
   using CharType = CharTraits::CharType;
   using VectorTag = CharTraits::VectorTag;
 
@@ -129,9 +131,9 @@ struct MemrchrSearcher {
 
   MemrchrSearcher(CharType needle) : ch_(needle) {}
 
-  PSIMD_FLATTEN optional<const void*> find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
-                                                     optional<size_t> count = {},
-                                                     optional<size_t> lanes_to_skip = {}) {
+  PSIMD_FLATTEN Result find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
+                                      optional<size_t> count = {},
+                                      optional<size_t> lanes_to_skip = {}) {
     constexpr VectorTag d;
     const auto all_ch = Set(d, ch_);
 
@@ -164,8 +166,8 @@ struct MemrchrSearcher {
     return ptr_plus_mask_offset(ptr, eq_mask);
   }
 
-  PSIMD_FLATTEN optional<const void*> find_result_in_batch(
-      const CharType* ptr, hn::VFromD<VectorTag> (&val)[kBatchSize]) {
+  PSIMD_FLATTEN Result find_result_in_batch(const CharType* ptr,
+                                            hn::VFromD<VectorTag> (&val)[kBatchSize]) {
     constexpr VectorTag d;
     const auto needle = Set(d, ch_);
     hn::MFromD<VectorTag> equal_results[kBatchSize];
@@ -205,7 +207,7 @@ struct MemrchrSearcher {
     const size_t leading_zeros = stdc_leading_zeros(m);
     const size_t distance_of_one = leading_zeros + 1;
     const size_t offset_from_start = d.MaxLanes() - distance_of_one;
-    return optional<const void*>{ptr + offset_from_start};
+    return Result{ptr + offset_from_start};
   }
 };
 
@@ -216,13 +218,14 @@ using namespace portable_simd;
 
 PSIMD_LIBC_FUNCTION(void*, memchr, const void* ptr, int ch, size_t count) {
   return const_cast<void*>(search_vectorized<ForwardSearch<CharTraits>>(
-      reinterpret_cast<const CharTraits::CharType*>(ptr),
-      CharAgnosticMemchrSearcher<CharTraits>(ch),
-      // As of C11, calling `memchr` with a length greater than the size of the
-      // buffer pointed to is well-defined _if_ the needle can be found in that
-      // buffer. `wmemchr` provides no such guarantee, but treat it similarly
-      // anyway for simplicity.
-      SearchBound(count)));
+                               reinterpret_cast<const CharTraits::CharType*>(ptr),
+                               CharAgnosticMemchrSearcher<CharTraits>(ch),
+                               // As of C11, calling `memchr` with a length greater than the size of
+                               // the buffer pointed to is well-defined _if_ the needle can be found
+                               // in that buffer. `wmemchr` provides no such guarantee, but treat it
+                               // similarly anyway for simplicity.
+                               SearchBound(count))
+                               .unwrap_or(nullptr));
 }
 
 PSIMD_LIBC_FUNCTION(void*, memrchr, const void* raw_ptr, int ch, size_t count) {
@@ -237,7 +240,8 @@ PSIMD_LIBC_FUNCTION(void*, memrchr, const void* raw_ptr, int ch, size_t count) {
       search_vectorized<BackwardSearch<CharTraits>>(ptr, MemrchrSearcher(ch),
                                                     // memrchr always walks to its maximum length,
                                                     // so we can treat it as a guarantee.
-                                                    GuaranteedSearchBound(count)));
+                                                    GuaranteedSearchBound(count))
+          .unwrap_or(nullptr));
 }
 
 PSIMD_LIBC_FUNCTION(size_t, strnlen, const char* ptr, size_t count) {
@@ -257,10 +261,11 @@ PSIMD_LIBC_FUNCTION(wchar_t*, wmemchr, const wchar_t* ptr, wchar_t ch, size_t co
     return __wmemchr_misaligned(ptr, ch, count);
   }
 
-  return const_cast<wchar_t*>(
-      static_cast<const wchar_t*>(search_vectorized<ForwardSearch<WcharTraits>>(
+  return const_cast<wchar_t*>(static_cast<const wchar_t*>(
+      search_vectorized<ForwardSearch<WcharTraits>>(
           reinterpret_cast<const WcharTraits::CharType*>(ptr),
-          CharAgnosticMemchrSearcher<WcharTraits>(ch), SearchBound(count))));
+          CharAgnosticMemchrSearcher<WcharTraits>(ch), SearchBound(count))
+          .unwrap_or(nullptr)));
 }
 
 #if defined(__aarch64__)

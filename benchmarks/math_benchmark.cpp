@@ -285,6 +285,28 @@ static void BM_math_exp_speccpu2017_latency(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_math_exp_speccpu2017_latency);
 
+static void BM_math_exp10f(benchmark::State& state) {
+  // Reuse speccpu2017 expf() test data since exp10f() is too new to have real-world users.
+  f = 0.0;
+  auto cin = expf_input.cbegin();
+  for (auto _ : state) {
+    f = exp10f(*cin);
+    if (++cin == expf_input.cend()) cin = expf_input.cbegin();
+  }
+}
+BIONIC_BENCHMARK(BM_math_exp10f);
+
+static void BM_math_exp10f_latency(benchmark::State& state) {
+  // Reuse speccpu2017 expf() test data since exp10f() is too new to have real-world users.
+  f = 0.0;
+  auto cin = expf_input.cbegin();
+  for (auto _ : state) {
+    f = exp10f(f * zero + *cin);
+    if (++cin == expf_input.cend()) cin = expf_input.cbegin();
+  }
+}
+BIONIC_BENCHMARK(BM_math_exp10f_latency);
+
 static void BM_math_exp2f_speccpu2017(benchmark::State& state) {
   f = 0.0;
   auto cin = expf_input.cbegin();

@@ -1102,6 +1102,53 @@ TEST(malloc, realloc_mte_crash_b206701345) {
   }
 }
 
+// Verify mismatched alloc/dealloc pairings do not abort.
+TEST(malloc, mismatch_types_no_death) {
+  // new/free does not abort
+  int* pointer;
+  android::base::DoNotOptimize(pointer = new int);
+  free(pointer);
+
+  // malloc/delete does not abort
+  android::base::DoNotOptimize(pointer = reinterpret_cast<int*>(malloc(sizeof(int))));
+  ASSERT_TRUE(pointer != nullptr);
+  delete pointer;
+
+  // Aligned allocate/realloc does not abort
+  void* aligned;
+  android::base::DoNotOptimize(aligned = memalign(512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  ASSERT_EQ(0, posix_memalign(&aligned, 512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  android::base::DoNotOptimize(aligned = aligned_alloc(512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+#if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
+  android::base::DoNotOptimize(aligned = pvalloc(1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  android::base::DoNotOptimize(aligned = valloc(1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+#endif
+}
+
 TEST(android_mallopt, get_decay_time_enabled_errors) {
 #if defined(__BIONIC__)
   EXPECT_ERRNO_FAILURE(EINVAL, false, android_mallopt(M_GET_DECAY_TIME_ENABLED, nullptr, sizeof(bool)));

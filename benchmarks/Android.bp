@@ -44,6 +44,12 @@ cc_defaults {
         // Disable stack variable initialization for just the benchmarking
         // test harness code
         "-ftrivial-auto-var-init=uninitialized",
+
+        // FORTIFY also leads us to silently benchmarking the wrong function
+        // sometimes. If someone wants to benchmark FORTIFY, they should
+        // specifically call the relevant FORTIFY'ed function.
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
     ],
     srcs: [
         "bionic_benchmarks.cpp",

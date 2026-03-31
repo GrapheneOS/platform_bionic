@@ -86,7 +86,7 @@ void* _Nonnull memset_explicit(void* _Nonnull __dst, int __ch, size_t __n) __INT
 void* _Nullable memmem(const void* _Nonnull __haystack, size_t __haystack_size, const void* _Nonnull __needle, size_t __needle_size) __attribute_pure__;
 
 char* _Nullable strchr(const char* _Nonnull __s, int __ch) __attribute_pure__;
-char* _Nullable __strchr_chk(const char* _Nonnull __s, int __ch, size_t __n);
+char* _Nullable __strchr_chk(const char* _Nonnull __s, int __ch, size_t __n) __attribute_pure__;
 
 #if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(24)
 #if defined(__cplusplus)
@@ -98,10 +98,10 @@ char* _Nonnull strchrnul(const char* _Nonnull __s, int __ch) __attribute_pure__ 
 #endif
 
 char* _Nullable strrchr(const char* _Nonnull __s, int __ch) __attribute_pure__;
-char* _Nullable __strrchr_chk(const char* _Nonnull __s, int __ch, size_t __n);
+char* _Nullable __strrchr_chk(const char* _Nonnull __s, int __ch, size_t __n) __attribute_pure__;
 
 size_t strlen(const char* _Nonnull __s) __attribute_pure__;
-size_t __strlen_chk(const char* _Nonnull __s, size_t __n);
+size_t __strlen_chk(const char* _Nonnull __s, size_t __n) __attribute_pure__;
 
 int strcmp(const char* _Nonnull __lhs, const char* _Nonnull __rhs) __attribute_pure__;
 char* _Nonnull stpcpy(char* _Nonnull __dst, const char* _Nonnull __src);

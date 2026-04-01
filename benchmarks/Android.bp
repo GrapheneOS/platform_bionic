@@ -58,6 +58,7 @@ cc_defaults {
         "get_heap_size_benchmark.cpp",
         "inttypes_benchmark.cpp",
         "malloc_benchmark.cpp",
+        "malloc_dispatch_benchmark.cpp",
         "malloc_sql_benchmark.cpp",
         "malloc_map_benchmark.cpp",
         "math_benchmark.cpp",
@@ -90,6 +91,9 @@ cc_defaults {
             ],
         },
     },
+    data: [
+        ":bench-dispatch",
+    ],
 }
 
 cc_defaults {
@@ -192,6 +196,23 @@ cc_binary {
                 "libmeminfo",
                 "libprocinfo",
             ],
+        },
+    },
+}
+
+cc_binary {
+    name: "bench-dispatch",
+    srcs: ["bench_dispatch.cpp"],
+    static_libs: ["libbase"],
+    host_supported: true,
+
+    compile_multilib: "both",
+    multilib: {
+        lib32: {
+            suffix: "32",
+        },
+        lib64: {
+            suffix: "64",
         },
     },
 }

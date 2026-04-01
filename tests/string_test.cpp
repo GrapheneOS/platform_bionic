@@ -34,6 +34,8 @@
 #include <string_view>
 #include <vector>
 
+#include <android-base/test_utils.h>
+
 #include "buffer_tests.h"
 #include "utils.h"
 
@@ -1626,16 +1628,19 @@ TEST(STRING_TEST, strchr_chk_bounds) {
   buf[31] = '\0';
 
   buf[16] = 'X';
-  EXPECT_DEATH(__strchr_chk(buf, 'X', 16), "strchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strchr_chk(buf, 'X', 16)),
+               "strchr: prevented read past end of buffer");
   EXPECT_EQ(__strchr_chk(buf, 'X', 17), buf + 16);
 
   buf[16] = 'A';
   buf[20] = 'X';
-  EXPECT_DEATH(__strchr_chk(buf, 'X', 16), "strchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strchr_chk(buf, 'X', 16)),
+               "strchr: prevented read past end of buffer");
 
   buf[20] = 'A';
   buf[16] = '\0';
-  EXPECT_DEATH(__strchr_chk(buf, 'X', 16), "strchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strchr_chk(buf, 'X', 16)),
+               "strchr: prevented read past end of buffer");
   EXPECT_EQ(__strchr_chk(buf, 'X', 17), nullptr);
 #else   // __BIONIC__
   GTEST_SKIP() << "strchr_chk_bounds tests not available";
@@ -1652,16 +1657,19 @@ TEST(STRING_TEST, strrchr_chk_bounds) {
 
   buf[16] = 'X';
   buf[17] = '\0';
-  EXPECT_DEATH(__strrchr_chk(buf, 'X', 17), "strrchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strrchr_chk(buf, 'X', 17)),
+               "strrchr: prevented read past end of buffer");
   EXPECT_EQ(__strrchr_chk(buf, 'X', 18), buf + 16);
   buf[16] = 'A';
   buf[17] = 'A';
   buf[20] = 'X';
-  EXPECT_DEATH(__strrchr_chk(buf, 'X', 16), "strrchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strrchr_chk(buf, 'X', 16)),
+               "strrchr: prevented read past end of buffer");
 
   buf[20] = 'A';
   buf[16] = '\0';
-  EXPECT_DEATH(__strrchr_chk(buf, 'X', 16), "strrchr: prevented read past end of buffer");
+  EXPECT_DEATH(android::base::DoNotOptimize(__strrchr_chk(buf, 'X', 16)),
+               "strrchr: prevented read past end of buffer");
   EXPECT_EQ(__strrchr_chk(buf, 'X', 17), nullptr);
 #else   // __BIONIC__
   GTEST_SKIP() << "strrchr_chk_bounds tests not available";

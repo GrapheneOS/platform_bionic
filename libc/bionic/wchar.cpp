@@ -271,3 +271,28 @@ wchar_t* wmemset(wchar_t* s, wchar_t c, size_t n) {
   }
   return s;
 }
+
+wchar_t* wcpcpy(wchar_t* dst, const wchar_t* src) {
+  return wcscpy(dst, src) + wcslen(src);
+}
+
+wchar_t* wcscat(wchar_t* dst, const wchar_t* src) {
+  wcscpy(dst + wcslen(dst), src);
+  return dst;
+}
+
+wchar_t* wcscpy(wchar_t* dst, const wchar_t* src) {
+  wchar_t* p = dst;
+  while ((*p++ = *src++) != L'\0') {
+  }
+  return dst;
+}
+
+#if defined(__arm__) || defined(__i386__) || defined(__riscv)
+size_t wcslen(const wchar_t* s) {
+  const wchar_t* p = s;
+  for (; *p; p++) {
+  }
+  return p - s;
+}
+#endif

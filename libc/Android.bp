@@ -524,10 +524,17 @@ cc_library_static {
         "upstream-openbsd/lib/libc/stdlib/tfind.c",
         "upstream-openbsd/lib/libc/stdlib/tsearch.c",
         "upstream-openbsd/lib/libc/string/strcasestr.c",
+        "upstream-openbsd/lib/libc/string/wcschr.c",
+        "upstream-openbsd/lib/libc/string/wcscmp.c",
         "upstream-openbsd/lib/libc/string/wcslcat.c",
         "upstream-openbsd/lib/libc/string/wcslcpy.c",
         "upstream-openbsd/lib/libc/string/wcsncat.c",
+        "upstream-openbsd/lib/libc/string/wcsncmp.c",
+        "upstream-openbsd/lib/libc/string/wcsncpy.c",
+        "upstream-openbsd/lib/libc/string/wcsnlen.c",
+        "upstream-openbsd/lib/libc/string/wcsrchr.c",
         "upstream-openbsd/lib/libc/string/wcsstr.c",
+        "upstream-openbsd/lib/libc/string/wmemcmp.c",
 
         // These files are originally from OpenBSD,
         // and benefit from being compiled with openbsd-compat.h.

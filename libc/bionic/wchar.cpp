@@ -276,6 +276,10 @@ wchar_t* wcpcpy(wchar_t* dst, const wchar_t* src) {
   return wcscpy(dst, src) + wcslen(src);
 }
 
+wchar_t* wcpncpy(wchar_t* dst, const wchar_t* src, size_t n) {
+  return wcsncpy(dst, src, n) + wcsnlen(src, n);
+}
+
 wchar_t* wcscat(wchar_t* dst, const wchar_t* src) {
   wcscpy(dst + wcslen(dst), src);
   return dst;

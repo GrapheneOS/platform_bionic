@@ -1202,17 +1202,7 @@ int setvbuf(FILE* fp, char* buf, int mode, size_t size) {
   /* Allocate buffer if needed. */
   if (buf == NULL) {
     if ((buf = static_cast<char*>(malloc(size))) == NULL) {
-      /*
-       * Unable to honor user's request.  We will return
-       * failure, but try again with file system size.
-       */
       ret = EOF;
-      if (size != iosize) {
-        size = iosize;
-        buf = static_cast<char*>(malloc(size));
-      }
-    }
-    if (buf == NULL) {
       /* No luck; switch to unbuffered I/O. */
 nbf:
       fp->_flags = flags | __SNBF;

@@ -50,6 +50,7 @@ cc_defaults {
         // specifically call the relevant FORTIFY'ed function.
         "-U_FORTIFY_SOURCE",
         "-D_FORTIFY_SOURCE=0",
+        "-D__BIONIC_DECLARE_FORTIFY_HELPERS",
     ],
     srcs: [
         "bionic_benchmarks.cpp",

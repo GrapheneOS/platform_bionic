@@ -300,3 +300,104 @@ size_t wcslen(const wchar_t* s) {
   return p - s;
 }
 #endif
+
+//
+// Wide-character string delimiter functions.
+//
+
+// The approach here is to optimize wcscspn()/wcsspn() and write everything
+// else in terms of those two.
+
+// TODO: move wcschr() here for inlining purposes...
+
+// Returns true if all characters in 'delims' are non-wide, false otherwise.
+// Callers use this to decide whether to use the set or fall back to the
+// O(n**2) algorithm. They could still use the set as a pre-filter, but
+// until/unless we actually see such use cases in the wild, it's hard to know
+// whether that's an optimization or not. Realistic use cases are probably
+// all ASCII anyway.
+static inline bool init_delimiter_set(bool* set, const wchar_t* delims) {
+  memset(set, 0, 256);
+  const uint32_t* d = reinterpret_cast<const uint32_t*>(delims);
+  for (; *d; ++d) {
+    if (*d > 0xff) return false;
+    set[*d] = true;
+  }
+  return true;
+}
+
+__attribute__((__flatten__))
+size_t wcsspn(const wchar_t* s, const wchar_t* delims) {
+  const wchar_t* p = s;
+  bool set[256] __attribute__((__uninitialized__));
+  if (delims[0] == '\0') return 0;
+  if (delims[1] == '\0') {
+    // The common case is a single delimiter, where the set is worse.
+    while (*p == delims[0]) ++p;
+  } else if (init_delimiter_set(set, delims)) {
+    // Use a bitset if all delimiters are non-wide.
+    while (static_cast<uint32_t>(*p) <= 0xff && set[*p]) ++p;
+  } else {
+    // Fall back to the O(n**2) algorithm if there are wide delimiters.
+    while (*p && wcschr(delims, *p)) ++p;
+  }
+  return p - s;
+}
+
+__attribute__((__flatten__))
+size_t wcscspn(const wchar_t* s, const wchar_t* delims) {
+  const wchar_t* p = s;
+  bool set[256] __attribute__((__uninitialized__));
+  if (delims[0] == '\0') return wcslen(s);
+  if (delims[1] == '\0') {
+    // The common case is a single delimiter, where the set is far worse.
+    while (*p && *p != delims[0]) ++p;
+  } else if (init_delimiter_set(set, delims)) {
+    // Use a bitset if all delimiters are non-wide.
+    set[0] = true;
+    while (static_cast<uint32_t>(*p) <= 0xff && !set[*p]) ++p;
+  } else {
+    // Fall back to the O(n**2) algorithm if there are wide delimiters.
+    while (*p && !wcschr(delims, *p)) ++p;
+  }
+  return p - s;
+}
+
+__attribute__((__flatten__))
+wchar_t* wcspbrk(const wchar_t* s, const wchar_t* delims) {
+  size_t i = wcscspn(s, delims);
+  if (s[i] != L'\0') return const_cast<wchar_t*>(s) + i;
+  return nullptr;
+}
+
+__attribute__((__flatten__))
+wchar_t* wcstok(wchar_t* s, const wchar_t* delims, wchar_t** last) {
+  // Already finished?
+  if (s == nullptr && (s = *last) == nullptr) {
+    return nullptr;
+  }
+
+  // Skip leading delimiters with optimized wcsspn().
+  s += wcsspn(s, delims);
+
+  // Finished now (no non-delimiters)?
+  if (*s == L'\0') {
+    *last = nullptr;
+    return nullptr;
+  }
+
+  // Find next delimiter with optimized wcscspn().
+  *last = s + wcscspn(s, delims);
+  if (**last != L'\0') {
+    // Replace delimiter with NUL, point past it.
+    **last = L'\0';
+    *last += 1;
+  } else {
+    // Token ends at end of string.
+    // Signal that to next invocation.
+    *last = nullptr;
+  }
+
+  // Return pointer to start of token.
+  return s;
+}

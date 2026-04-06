@@ -1151,6 +1151,7 @@ int setlinebuf(FILE* fp) {
  * a buffer.
  */
 int setvbuf(FILE* fp, char* buf, int mode, size_t size) {
+  CHECK_FP(fp);
   ScopedFileLock sfl(fp);
 
   size_t iosize;

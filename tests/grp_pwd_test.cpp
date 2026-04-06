@@ -546,6 +546,19 @@ static void expect_ids(T ids, bool is_group) {
     }
   }
 
+  // AID_AOAD (1103) was added in API level 37, but "trunk stable" means
+  // that the 2026Q* builds are tested with the _previous_ release's CTS.
+  if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 36) {
+#if !defined(AID_AOAD)
+#define AID_AOAD 1103
+#endif
+    ids.erase(AID_AOAD);
+    expected_ids.erase(AID_AOAD);
+    if (getpwuid(AID_AOAD)) {
+      EXPECT_STREQ(getpwuid(AID_AOAD)->pw_name, "aoad");
+    }
+  }
+
   EXPECT_EQ(expected_ids, ids) << return_differences();
 }
 #endif

@@ -230,22 +230,20 @@ size_t strlcat(char* _Nonnull const dst __pass_object_size, const char* _Nonnull
 
 #if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
 /*
- * We need to support code like `char c[strlen("foo")+1];`, but Clang's
- * frontend doesn't treat `__strlen_chk` like a constant.
+ * Clang can fold strlen to a constant without LLVM's help.
+ * This doesn't apply to overloads of strlen, so write this differently.
+ * __strlen_chk() is not a constant expression so use __builtin_strlen()
+ * when this optimization is possible.
  */
 #if defined(__cplusplus)
 __BIONIC_FORTIFY_CONSTEXPR __BIONIC_FORTIFY_INLINE
 size_t strlen(const char* _Nonnull const s __pass_object_size0)
         __fortify_overload {
-      /*
-       * LLVM can fold `__strlen_chk` to `strlen`, so no need for this branch
-       * to exist for anything but the constexpr evaluator.
-       */
-      return __builtin_is_constant_evaluated() ? __builtin_strlen(s) : __strlen_chk(s, __bos0(s));
+      return (__builtin_constant_p(s) ? __builtin_strlen(s) : __strlen_chk(s, __bos0(s)));
 }
 #else
 /*
- * Use __bcp since the condition is always const-evaluated.
+ * In case of C we can't use constexpr so we need a slightly different approach here.
  */
 #define strlen(x) \
   __builtin_choose_expr( \

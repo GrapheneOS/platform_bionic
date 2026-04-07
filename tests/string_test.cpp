@@ -1819,8 +1819,10 @@ TEST(STRING_TEST, strcpy_chk_bounds) {
   memset(src, 'A', sizeof(src));
   src[31] = '\0';
 
+  // Note that this must match failures from _both_ `__check_buffer_access` and
+  // `__strcpy_chk_fail` - the latter is called from asm (b/500140045)
   EXPECT_DEATH(__builtin___strcpy_chk(dst, src, 31),
-               "strcpy: prevented 32-byte write into 31-byte buffer");
+               "strcpy: prevented (32-byte write into|write past end of) 31-byte buffer");
   EXPECT_EQ(dst, __builtin___strcpy_chk(dst, src, 32));
 #else   // __BIONIC__
   GTEST_SKIP() << "strcpy_chk_bounds tests not available";

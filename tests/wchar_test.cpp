@@ -1433,6 +1433,11 @@ TEST(wchar, wcsspn) {
   EXPECT_EQ(4u, wcsspn(L"hello", L"ehl"));
   EXPECT_EQ(5u, wcsspn(L"hello", L"ehlo"));
   EXPECT_EQ(5u, wcsspn(L"hello world", L"abcdefghijklmnopqrstuvwxyz"));
+
+  EXPECT_EQ(0u, wcsspn(L"\u0660\u0661\u0662\u0663\u0664\u0665\u0666", L""));
+  EXPECT_EQ(4u, wcsspn(L"\u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac", L"\u03b5\u03bb\u03b7"));
+
+  EXPECT_EQ(2u, wcsspn(L"he\ufffelo", L"ehlo"));
 }
 
 TEST(wchar, wcscspn) {
@@ -1440,6 +1445,11 @@ TEST(wchar, wcscspn) {
   EXPECT_EQ(0u, wcscspn(L"hello", L"ehl"));
   EXPECT_EQ(5u, wcscspn(L"hello", L"abc"));
   EXPECT_EQ(5u, wcscspn(L"hello world", L" "));
+
+  EXPECT_EQ(7u, wcscspn(L"\u0660\u0661\u0662\u0663\u0664\u0665\u0666", L""));
+  EXPECT_EQ(4u, wcscspn(L"\u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03ac", L"\u03bd\u03b9\u03ba\u03ac"));
+
+  EXPECT_EQ(2u, wcscspn(L"he\ufffelo", L"lo"));
 }
 
 TEST(wchar, wcstok) {

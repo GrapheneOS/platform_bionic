@@ -36,41 +36,25 @@
 #include <wchar.h>
 
 #include "bionic/pthread_internal.h"
-#include "platform/bionic/macros.h"
 
 // We only support two locales, the "C" locale (also known as "POSIX"),
 // and the "C.UTF-8" locale (also known as "en_US.UTF-8").
-
-static bool __bionic_current_locale_is_utf8 = true;
+// That said, we don't actually distinguish between the two: both are UTF-8 locales.
 
 struct __locale_t {
-  size_t mb_cur_max;
 };
 
-// Avoid using new/delete in this file, because a user may have overridden
-// new/delete, and we want to avoid making extraneous calls to them. This isn't
-// an issue for libc.so in the platform, but this file is also compiled into the
-// NDK's libandroid_support.a, and there are libc++ tests that count the number
-// of calls to new/delete.
-#pragma clang poison new delete
-
-static inline locale_t __alloc_locale(size_t mb_cur_max) {
-  auto result = static_cast<__locale_t*>(malloc(sizeof(__locale_t)));
-  if (result == nullptr) return nullptr;
-  result->mb_cur_max = mb_cur_max;
-  return result;
+static inline locale_t __alloc_locale() {
+  return new __locale_t;
 }
 
-static inline size_t get_locale_mb_cur_max(locale_t l) {
-  if (l == LC_GLOBAL_LOCALE) {
-    return __bionic_current_locale_is_utf8 ? 4 : 1;
-  } else {
-    return l->mb_cur_max;
-  }
+static inline void __free_locale(locale_t l) {
+  delete l;
 }
 
-size_t __ctype_get_mb_cur_max() {
-  return get_locale_mb_cur_max(uselocale(nullptr));
+// TODO: move this to ndk_cruft.cpp
+extern "C" size_t __ctype_get_mb_cur_max() {
+  return 4;
 }
 
 static pthread_once_t g_locale_once = PTHREAD_ONCE_INIT;
@@ -114,21 +98,17 @@ static bool __is_supported_locale(const char* locale_name) {
           strcmp(locale_name, "POSIX") == 0);
 }
 
-static bool __is_utf8_locale(const char* locale_name) {
-  return (*locale_name == '\0' || strstr(locale_name, "UTF-8"));
-}
-
 lconv* localeconv() {
   pthread_once(&g_locale_once, __locale_init);
   return &g_locale;
 }
 
-locale_t duplocale(locale_t l) {
-  return __alloc_locale(get_locale_mb_cur_max(l));
+locale_t duplocale(locale_t /*l*/) {
+  return __alloc_locale();
 }
 
 void freelocale(locale_t l) {
-  free(l);
+  __free_locale(l);
 }
 
 locale_t newlocale(int category_mask, const char* locale_name, locale_t /*base*/) {
@@ -143,7 +123,7 @@ locale_t newlocale(int category_mask, const char* locale_name, locale_t /*base*/
     return nullptr;
   }
 
-  return __alloc_locale(__is_utf8_locale(locale_name) ? 4 : 1);
+  return __alloc_locale();
 }
 
 char* setlocale(int category, const char* locale_name) {
@@ -160,10 +140,9 @@ char* setlocale(int category, const char* locale_name) {
       errno = ENOENT;
       return nullptr;
     }
-    __bionic_current_locale_is_utf8 = __is_utf8_locale(locale_name);
   }
 
-  return const_cast<char*>(__bionic_current_locale_is_utf8 ? "C.UTF-8" : "C");
+  return const_cast<char*>("C.UTF-8");
 }
 
 static locale_t* get_current_locale_ptr() {

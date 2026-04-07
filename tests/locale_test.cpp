@@ -57,13 +57,13 @@ TEST(locale, setlocale) {
   EXPECT_ERRNO_FAILURE(EINVAL, nullptr, setlocale(13, nullptr));
 
 #if defined(__BIONIC__)
-  // The "" locale is implementation-defined. For bionic, it's the C.UTF-8 locale, which is
-  // pretty much all we support anyway.
-  // glibc will give us something like "en_US.UTF-8", depending on the user's configuration.
+  // The "" locale is implementation-defined.
+  // Bionic is always effectively in the same UTF-8 locale, and admits it.
+  // glibc will claim to be in the "C" locale instead.
   EXPECT_STREQ("C.UTF-8", setlocale(LC_ALL, ""));
+  EXPECT_STREQ("C.UTF-8", setlocale(LC_ALL, "C"));
+  EXPECT_STREQ("C.UTF-8", setlocale(LC_ALL, "POSIX"));
 #endif
-  EXPECT_STREQ("C", setlocale(LC_ALL, "C"));
-  EXPECT_STREQ("C", setlocale(LC_ALL, "POSIX"));
 
   // ENOENT is specified by POSIX, not an implementation detail!
   EXPECT_ERRNO_FAILURE(ENOENT, nullptr, setlocale(LC_ALL, "this-is-not-a-locale"));
@@ -120,8 +120,10 @@ TEST(locale, mb_cur_max) {
   locale_t cloc = newlocale(LC_ALL, "C", nullptr);
   locale_t cloc_utf8 = newlocale(LC_ALL, "C.UTF-8", nullptr);
 
+  // We always report 4, because all our mb/wc conversion functions will always accept/emit utf-8,
+  // so there's no real benefit to having the "C" locale report 1.
   locale_t old_locale = uselocale(cloc);
-  ASSERT_EQ(1U, MB_CUR_MAX);
+  ASSERT_EQ(4U, MB_CUR_MAX);
   uselocale(cloc_utf8);
   ASSERT_EQ(4U, MB_CUR_MAX);
 

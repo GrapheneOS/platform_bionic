@@ -28,12 +28,10 @@
 
 #include <langinfo.h>
 
-#include <stdlib.h>
-
 char* nl_langinfo(nl_item item) {
   const char* result = "";
   switch (item) {
-    case CODESET: result = (MB_CUR_MAX == 1) ? "ASCII" : "UTF-8"; break;
+    case CODESET: result = "UTF-8"; break;
 
     case D_T_FMT: result = "%F %T %z"; break;
     case D_FMT: result = "%F"; break;

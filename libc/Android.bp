@@ -651,23 +651,8 @@ cc_library_static {
             srcs: [
                 "arch-arm/generic/string/__memcpy_chk.S",
 
-                "arch-arm/cortex-a15/string/__strcat_chk.S",
-                "arch-arm/cortex-a15/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a7/string/__strcat_chk.S",
-                "arch-arm/cortex-a7/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a9/string/__strcat_chk.S",
-                "arch-arm/cortex-a9/string/__strcpy_chk.S",
-
-                "arch-arm/krait/string/__strcat_chk.S",
-                "arch-arm/krait/string/__strcpy_chk.S",
-
                 "arch-arm/cortex-a53/string/__strcat_chk.S",
                 "arch-arm/cortex-a53/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a55/string/__strcat_chk.S",
-                "arch-arm/cortex-a55/string/__strcpy_chk.S",
             ],
         },
         arm64: {
@@ -1140,19 +1125,9 @@ cc_library_static {
                 "arch-arm/bionic/syscall.S",
                 "arch-arm/bionic/vfork.S",
 
-                "arch-arm/cortex-a7/string/memcpy.S",
                 "arch-arm/cortex-a7/string/memset.S",
 
-                "arch-arm/cortex-a9/string/memcpy.S",
-                "arch-arm/cortex-a9/string/memset.S",
-                "arch-arm/cortex-a9/string/stpcpy.S",
-                "arch-arm/cortex-a9/string/strcat.S",
-                "arch-arm/cortex-a9/string/strcpy.S",
-                "arch-arm/cortex-a9/string/strlen.S",
-
-                "arch-arm/cortex-a15/string/memcpy.S",
                 "arch-arm/cortex-a15/string/memmove.S",
-                "arch-arm/cortex-a15/string/memset.S",
                 "arch-arm/cortex-a15/string/stpcpy.S",
                 "arch-arm/cortex-a15/string/strcat.S",
                 "arch-arm/cortex-a15/string/strcmp.S",
@@ -1161,14 +1136,7 @@ cc_library_static {
 
                 "arch-arm/cortex-a53/string/memcpy.S",
 
-                "arch-arm/cortex-a55/string/memcpy.S",
-
                 "arch-arm/generic/string/memcmp.S",
-
-                "arch-arm/krait/string/memcpy.S",
-                "arch-arm/krait/string/memset.S",
-
-                "arch-arm/kryo/string/memcpy.S",
             ],
         },
         arm64: {

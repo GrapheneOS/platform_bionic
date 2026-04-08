@@ -124,8 +124,12 @@ std::string backtrace_string(const uintptr_t* frames, size_t frame_count) {
   }
 
   std::string str;
-
   for (size_t frame_num = 0; frame_num < frame_count; frame_num++) {
+    if (frames[frame_num] == 0) {
+      // Empty frame, we are done.
+      break;
+    }
+
     uintptr_t offset = 0;
     const char* symbol = nullptr;
 
@@ -164,6 +168,9 @@ std::string backtrace_string(const uintptr_t* frames, size_t frame_count) {
                                frame_num, rel_pc, soname, offset_buf);
     }
     str += buf;
+  }
+  if (str.empty()) {
+    str = "          No backtrace\n";
   }
 
   return str;

@@ -157,7 +157,7 @@ ENTRY(__strcpy_chk_a55)
 
     cmp     r2, lr
     itt     hi
-    movhi   r0, r2
+    movhi   r0, lr
     bhi     __strcpy_chk_fail
 
     // Fall through into the memcpy_base function.

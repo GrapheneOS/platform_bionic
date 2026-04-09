@@ -175,6 +175,14 @@ static bool InitMallocFunctions(void* impl_handle, MallocDispatch* table, const 
   if (!InitMallocFunction<MallocFree>(impl_handle, &table->free, symbol, suffix_start, "free")) {
     return false;
   }
+  if (!InitMallocFunction<MallocFreeSized>(impl_handle, &table->free_sized, symbol, suffix_start,
+                                           "free_sized")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocFreeAlignedSized>(impl_handle, &table->free_aligned_sized, symbol,
+                                                  suffix_start, "free_aligned_sized")) {
+    return false;
+  }
   if (!InitMallocFunction<MallocCalloc>(impl_handle, &table->calloc, symbol, suffix_start,
                                         "calloc")) {
     return false;

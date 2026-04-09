@@ -91,6 +91,14 @@ void gwp_asan_free(void* mem) {
   prev_dispatch->free(mem);
 }
 
+void gwp_asan_free_sized(void* mem, size_t) {
+  gwp_asan_free(mem);
+}
+
+void gwp_asan_free_aligned_sized(void* mem, size_t, size_t) {
+  gwp_asan_free(mem);
+}
+
 void* gwp_asan_malloc(size_t bytes) {
   if (__predict_false(GuardedAlloc.shouldSample())) {
     if (void* result = GuardedAlloc.allocate(bytes)) {
@@ -162,6 +170,8 @@ void gwp_asan_malloc_enable() {
 const MallocDispatch gwp_asan_dispatch __attribute__((unused)) = {
     gwp_asan_calloc,
     gwp_asan_free,
+    gwp_asan_free_sized,
+    gwp_asan_free_aligned_sized,
     Malloc(mallinfo),
     gwp_asan_malloc,
     gwp_asan_malloc_usable_size,

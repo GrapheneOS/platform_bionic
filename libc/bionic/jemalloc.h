@@ -30,6 +30,8 @@ __BEGIN_DECLS
 
 void* je_aligned_alloc_wrapper(size_t, size_t);
 void* je_reallocarray(void*, size_t, size_t);
+void je_free_sized(void*, size_t);
+void je_free_aligned_sized(void*, size_t, size_t);
 int je_malloc_iterate(uintptr_t, size_t, void (*)(uintptr_t, size_t, void*), void*);
 int je_mallctl(const char *name, void *oldp, size_t *oldlenp, void *newp, size_t newlen) __attribute__((nothrow));
 struct mallinfo je_mallinfo();

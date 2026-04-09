@@ -44,6 +44,7 @@
 #include <android-base/test_utils.h>
 
 #include <platform/bionic/macros.h>
+#include <platform/bionic/mte.h>
 #include <private/bionic_malloc_dispatch.h>
 
 #include <memory_trace/MemoryTrace.h>
@@ -2662,6 +2663,10 @@ TEST_F(MallocDebugTest, record_allocs_present_bytes_check) {
 }
 
 TEST_F(MallocDebugTest, record_allocs_not_all_bytes_present) {
+  if (mte_enabled()) {
+    GTEST_SKIP() << "Test uses madvise which erases tags and causes faults, so skip test.";
+  }
+
   InitRecordAllocs("record_allocs record_allocs_on_exit");
 
   // The filename created on exit always appends the pid.
@@ -2677,19 +2682,28 @@ TEST_F(MallocDebugTest, record_allocs_not_all_bytes_present) {
                                          .size = pagesize * 8,
                                          .u.align = pagesize});
 
-  // Mark only some pages in use.
-  uint8_t* data = reinterpret_cast<uint8_t*>(ptr);
-  // Make sure the memory is not in use.
-  ASSERT_EQ(0, madvise(ptr, pagesize * 8, MADV_DONTNEED));
+  // The total usable size might be greater than what we requested, so
+  // release all of the full pages. If there is any leftover on a different
+  // page, make it resident.
+  size_t total_size = debug_malloc_usable_size(ptr);
+  size_t page_bytes = __builtin_align_down(total_size, pagesize);
+  ASSERT_EQ(0, madvise(ptr, page_bytes, MADV_DONTNEED));
+  size_t extra_resident_bytes = total_size - page_bytes;
+
   // Dirty three non-consecutive pages.
+  uint8_t* data = reinterpret_cast<uint8_t*>(ptr);
   data[0] = 1;
   data[pagesize * 2] = 1;
   data[pagesize * 4] = 1;
+  if (extra_resident_bytes != 0) {
+    data[total_size - 1] = 1;
+  }
 
   debug_free(ptr);
-  expected.push_back(memory_trace::Entry{.type = memory_trace::FREE,
-                                         .ptr = reinterpret_cast<uint64_t>(ptr),
-                                         .present_bytes = static_cast<int64_t>(pagesize) * 3});
+  expected.push_back(memory_trace::Entry{
+      .type = memory_trace::FREE,
+      .ptr = reinterpret_cast<uint64_t>(ptr),
+      .present_bytes = static_cast<int64_t>(pagesize * 3 + extra_resident_bytes)});
 
   // Call the exit function manually.
   debug_finalize();

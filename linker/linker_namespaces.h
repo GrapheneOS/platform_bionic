@@ -73,7 +73,6 @@ struct android_namespace_t {
  public:
   android_namespace_t() :
     is_isolated_(false),
-    is_exempt_list_enabled_(false),
     is_also_used_as_anonymous_(false) {}
 
   const char* get_name() const { return name_.c_str(); }
@@ -81,9 +80,6 @@ struct android_namespace_t {
 
   bool is_isolated() const { return is_isolated_; }
   void set_isolated(bool isolated) { is_isolated_ = isolated; }
-
-  bool is_exempt_list_enabled() const { return is_exempt_list_enabled_; }
-  void set_exempt_list_enabled(bool enabled) { is_exempt_list_enabled_ = enabled; }
 
   bool is_also_used_as_anonymous() const { return is_also_used_as_anonymous_; }
   void set_also_used_as_anonymous(bool yes) { is_also_used_as_anonymous_ = yes; }
@@ -166,7 +162,6 @@ struct android_namespace_t {
  private:
   std::string name_;
   bool is_isolated_;
-  bool is_exempt_list_enabled_;
   bool is_also_used_as_anonymous_;
   std::vector<std::string> ld_library_paths_;
   std::vector<std::string> default_library_paths_;

@@ -491,8 +491,8 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
     isopen = 0;
     wantfd = -1;
   } else {
-    // Flush the stream; ANSI doesn't require this.
-    if (fp->_flags & __SWR) __sflush(fp);
+    // First flush the stream. POSIX requires this, though ISO C does not.
+    __sflush(fp);
 
     // If close is null, closing is a no-op, hence pointless.
     isopen = (fp->_close != nullptr);

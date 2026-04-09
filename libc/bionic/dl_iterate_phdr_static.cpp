@@ -53,7 +53,7 @@ int dl_iterate_phdr(int (*cb)(struct dl_phdr_info* info, size_t size, void* data
 
   struct dl_phdr_info exe_info;
   exe_info.dlpi_addr = 0;
-  exe_info.dlpi_name = NULL;
+  exe_info.dlpi_name = "";
   exe_info.dlpi_phdr = reinterpret_cast<ElfW(Phdr)*>(reinterpret_cast<uintptr_t>(ehdr) + ehdr->e_phoff);
   exe_info.dlpi_phnum = ehdr->e_phnum;
   exe_info.dlpi_adds = 0;

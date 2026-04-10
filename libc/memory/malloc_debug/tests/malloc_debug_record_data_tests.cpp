@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <gtest/gtest.h>
+#include <platform/bionic/mte.h>
 
 #include "Config.h"
 #include "RecordData.h"
@@ -62,6 +63,10 @@ TEST_F(MallocDebugRecordDataTest, get_present_bytes_error) {
 }
 
 TEST_F(MallocDebugRecordDataTest, get_present_bytes_edge_cases) {
+  if (mte_enabled()) {
+    GTEST_SKIP() << "Test uses madvise which erases tags and causes faults, so skip test.";
+  }
+
   // Need two pages to check allocations crossing over the page.
   size_t alloc_pages = 2;
   uint8_t* ptr = AllocPageAligned(alloc_pages);
@@ -77,6 +82,10 @@ TEST_F(MallocDebugRecordDataTest, get_present_bytes_edge_cases) {
 }
 
 TEST_F(MallocDebugRecordDataTest, get_present_bytes_first_page_not_present) {
+  if (mte_enabled()) {
+    GTEST_SKIP() << "Test uses madvise which erases tags and causes faults, so skip test.";
+  }
+
   uint8_t* ptr = AllocPageAligned(2);
   ASSERT_TRUE(ptr != nullptr);
   ptr[page_size_] = 1;
@@ -86,6 +95,10 @@ TEST_F(MallocDebugRecordDataTest, get_present_bytes_first_page_not_present) {
 }
 
 TEST_F(MallocDebugRecordDataTest, get_present_bytes_last_page_not_present) {
+  if (mte_enabled()) {
+    GTEST_SKIP() << "Test uses madvise which erases tags and causes faults, so skip test.";
+  }
+
   uint8_t* ptr = AllocPageAligned(2);
   ASSERT_TRUE(ptr != nullptr);
   ptr[0] = 1;
@@ -94,6 +107,10 @@ TEST_F(MallocDebugRecordDataTest, get_present_bytes_last_page_not_present) {
 }
 
 TEST_F(MallocDebugRecordDataTest, get_present_bytes_large) {
+  if (mte_enabled()) {
+    GTEST_SKIP() << "Test uses madvise which erases tags and causes faults, so skip test.";
+  }
+
   // Needs to match the kMaxReadPages from GetPresentBytes
   constexpr size_t kMaxReadPages = 1024;
   // Allocate large enough that it requires at least two calls to mincore.

@@ -40,7 +40,7 @@
 #define PREFETCH_DISTANCE_MID   (CACHE_LINE_SIZE*4)
 #define PREFETCH_DISTANCE_FAR   (CACHE_LINE_SIZE*16)
 
-ENTRY(memmove_a15)
+ENTRY(memmove)
         cmp         r2, #0
         cmpne       r0, r1
         bxeq        lr
@@ -277,4 +277,5 @@ ENTRY(memmove_a15)
 
         pop         {r0, pc}
 
-END(memmove_a15)
+END(memmove)
+ALIAS_SYMBOL(memcpy, memmove)

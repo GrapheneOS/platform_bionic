@@ -1400,9 +1400,6 @@ cc_defaults {
     name: "libc_ifunc_defaults",
     defaults: ["libc_defaults"],
     arch: {
-        arm: {
-            srcs: ["arch-arm/ifuncs.cpp"],
-        },
         arm64: {
             srcs: ["arch-arm64/ifuncs.cpp"],
         },

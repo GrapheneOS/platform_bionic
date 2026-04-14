@@ -517,22 +517,126 @@ void ElfReader::FixMinAlignFor16KiB() {
 }
 
 /*
+ * Helper function to calculate page protections for segments in 16KiB app compat mode.
+ * It iterates through PT_LOAD and PT_GNU_RELRO segments to compute the final desired
+ * memory protection flags for each inner page.
+ */
+static std::vector<int> calculate_app_compat_page_prots(ElfW(Addr) start_addr,
+                                                         size_t compat_code_size,
+                                                         const ElfW(Phdr)* phdr_table,
+                                                         size_t phdr_count,
+                                                         ElfW(Addr) load_bias) {
+  size_t num_pages = compat_code_size / page_size();
+  std::vector<int> page_prots(num_pages, 0);
+
+  // Pass 1: Handle PT_LOAD segments.
+  // Pages intersecting multiple PT_LOAD segments will have their access permissions
+  // combined via bitwise OR.
+  for (size_t i = 0; i < phdr_count; ++i) {
+    const ElfW(Phdr)* phdr_ptr = &phdr_table[i];
+    if (phdr_ptr->p_type != PT_LOAD) continue;
+
+    ElfW(Addr) seg_start = load_bias + phdr_ptr->p_vaddr;
+    ElfW(Addr) seg_end = seg_start + phdr_ptr->p_memsz;
+
+    ElfW(Addr) p_start = __builtin_align_down(seg_start, page_size());
+    ElfW(Addr) p_end = __builtin_align_up(seg_end, page_size());
+
+    if (p_start >= start_addr && p_end <= start_addr + compat_code_size) {
+      size_t page_first = (p_start - start_addr) / page_size();
+      size_t page_last = (p_end - start_addr) / page_size();
+      int seg_prot = PFLAGS_TO_PROT(phdr_ptr->p_flags);
+      for (size_t p = page_first; p < page_last; ++p) {
+        page_prots[p] |= seg_prot;
+      }
+    }
+  }
+
+  // Pass 2: Handle PT_GNU_RELRO segment(s).
+  // RELRO protections must override regular LOAD protections. Inner aligned pages
+  // belonging to the RELRO segment are forced to be read-only (PROT_READ).
+  for (size_t i = 0; i < phdr_count; ++i) {
+    const ElfW(Phdr)* phdr_ptr = &phdr_table[i];
+    if (phdr_ptr->p_type != PT_GNU_RELRO) continue;
+
+    ElfW(Addr) seg_start = load_bias + phdr_ptr->p_vaddr;
+    ElfW(Addr) seg_end = seg_start + phdr_ptr->p_memsz;
+
+    ElfW(Addr) p_start = __builtin_align_up(seg_start, page_size());
+    ElfW(Addr) p_end = __builtin_align_down(seg_end, page_size());
+
+    // Unlike LOAD segements, for RELRO segment we round up the start and round
+    // down the end to safely apply Read-only protection to inner pages of the
+    // segments. This can result in p_start >= p_end, meaning there are no
+    // inner pages to protect.
+    if (p_start >= p_end) {
+      continue;
+    }
+
+    if (p_start >= start_addr && p_end <= start_addr + compat_code_size) {
+      size_t page_first = (p_start - start_addr) / page_size();
+      size_t page_last = (p_end - start_addr) / page_size();
+      for (size_t p = page_first; p < page_last; ++p) {
+        page_prots[p] = PROT_READ; // Overwrite
+      }
+    }
+  }
+
+  return page_prots;
+}
+
+/*
  * Apply RX or RWX protection to the code region of the ELF being loaded in
  * 16KiB compat mode.
  *
  * Return:
  *   true on success, false on failure (error code in errno).
  */
+bool soinfo::protect_16kib_app_compat_rwx_mode() {
+  const ElfW(Phdr)* phdr_table = this->phdr;
+  size_t phdr_count = this->phnum;
+  if (phdr_table == nullptr || phdr_count == 0) return true;
+
+  ElfW(Addr) start_addr = compat_code_start_;
+  size_t num_pages = compat_code_size_ / page_size();
+
+  // Compute protections for all inner pages in a single aggregated pass.
+  std::vector<int> page_prots = calculate_app_compat_page_prots(
+      start_addr, compat_code_size_, phdr_table, phdr_count, this->load_bias);
+
+  size_t run_start_idx = 0;
+  while (run_start_idx < num_pages) {
+    int current_prot = page_prots[run_start_idx];
+    size_t run_end_idx = run_start_idx + 1;
+    while (run_end_idx < num_pages) {
+      if (page_prots[run_end_idx] != current_prot) break;
+      run_end_idx++;
+    }
+
+    if (current_prot != 0) {
+      ElfW(Addr) run_start_addr = start_addr + run_start_idx * page_size();
+      size_t run_size = (run_end_idx - run_start_idx) * page_size();
+      if (mprotect(reinterpret_cast<void*>(run_start_addr), run_size, current_prot) == -1) {
+        DL_ERR("mprotect(%p, %zu, %d) failed for compat loaded binary \"%s\": %m",
+               reinterpret_cast<void*>(run_start_addr), run_size, current_prot, get_realpath());
+        return false;
+      }
+    }
+    run_start_idx = run_end_idx;
+  }
+  return true;
+}
+
 bool soinfo::protect_16kib_app_compat_code() {
   if (!should_use_16kib_app_compat_) {
     return true;
   }
 
-  int prot = PROT_READ | PROT_EXEC;
   if (should_16kib_app_compat_use_rwx_) {
-    prot |= PROT_WRITE;
+    return protect_16kib_app_compat_rwx_mode();
   }
 
+  int prot = PROT_READ | PROT_EXEC;
 #ifdef __aarch64__
   if (note_gnu_property_ == nullptr) {
     note_gnu_property_ = std::make_shared<GnuPropertySection>(this);
@@ -547,70 +651,6 @@ bool soinfo::protect_16kib_app_compat_code() {
     DL_ERR("failed to set execute permission for compat loaded binary \"%s\": %m",
            get_realpath());
     return false;
-  }
-
-  if (should_16kib_app_compat_use_rwx_) {
-    return protect_16kib_app_compat_middle_pages();
-  }
-
-  return true;
-}
-
-static bool protect_segment_middle_pages(const soinfo* si,
-                                         const ElfW(Phdr)* phdr) {
-  int prot = PFLAGS_TO_PROT(phdr->p_flags);
-
-  // force the RELRO protection to be read-only.
-  if (phdr->p_type == PT_GNU_RELRO) prot = PROT_READ;
-
-  uintptr_t seg_start = si->load_bias + phdr->p_vaddr;
-  uintptr_t seg_end = seg_start + phdr->p_memsz;
-
-  // Use physical page size alignment for mprotect.
-  uintptr_t p_start = __builtin_align_up(seg_start, page_size());
-  uintptr_t p_end = __builtin_align_down(seg_end, page_size());
-
-  if (p_start < p_end) {
-    if (mprotect(reinterpret_cast<void*>(p_start),
-                 p_end - p_start, prot) == -1) {
-      DL_ERR("failed to set protection for compat loaded binary \"%s\": %m",
-             si->get_realpath());
-      return false;
-    }
-  }
-
-  return true;
-}
-
-/*
- * Apply fine-grained protection to the ELF being loaded in 16KB
- * RWX compat mode. Restore middle page permission to original.
- *
- * Return:
- *   true on success, false on failure (error code in errno).
- */
-bool soinfo::protect_16kib_app_compat_middle_pages() {
-  const ElfW(Phdr)* phdr_table = this->phdr;
-  size_t phdr_count = this->phnum;
-
-  if (phdr_table == nullptr || phdr_count == 0) return true;
-
-  // We have to ensure that the RELRO protection is applied after
-  // the LOAD segment's because it could be overwritten by them.
-  // First pass: Handle all LOAD segments to restore original permissions.
-  for (size_t i = 0; i < phdr_count; ++i) {
-    const ElfW(Phdr)* phdr_ptr = &phdr_table[i];
-    if (phdr_ptr->p_type != PT_LOAD) continue;
-
-    if (!protect_segment_middle_pages(this, phdr_ptr)) return false;
-  }
-
-  // Second pass: Handle RELRO segments.
-  for (size_t i = 0; i < phdr_count; ++i) {
-    const ElfW(Phdr)* phdr_ptr = &phdr_table[i];
-    if (phdr_ptr->p_type == PT_GNU_RELRO) {
-      if (!protect_segment_middle_pages(this, phdr_ptr)) return false;
-    }
   }
 
   return true;

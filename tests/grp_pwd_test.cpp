@@ -447,44 +447,8 @@ static void expect_ids(T ids, bool is_group) {
     return result;
   };
 
-  // AID_CROS_EC (1094) was added in API level 36, but "trunk stable" means
-  // that the 2024Q* builds are tested with the _previous_ release's CTS.
-  if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 35) {
-#if !defined(AID_CROS_EC)
-#define AID_CROS_EC 1094
-#endif
-    ids.erase(AID_CROS_EC);
-    expected_ids.erase(AID_CROS_EC);
-    if (getpwuid(AID_CROS_EC)) {
-      EXPECT_STREQ(getpwuid(AID_CROS_EC)->pw_name, "cros_ec");
-    }
-  }
-  // AID_MMD (1095) was added in API level 36, but "trunk stable" means
-  // that the 2024Q* builds are tested with the _previous_ release's CTS.
-  if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 35) {
-#if !defined(AID_MMD)
-#define AID_MMD 1095
-#endif
-    ids.erase(AID_MMD);
-    expected_ids.erase(AID_MMD);
-    if (getpwuid(AID_MMD)) {
-      EXPECT_STREQ(getpwuid(AID_MMD)->pw_name, "mmd");
-    }
-  }
-  // AID_UPDATE_ENGINE_LOG (1096) was added in API level 36, but "trunk stable" means
-  // that the 2024Q* builds are tested with the _previous_ release's CTS.
-  if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 35) {
-#if !defined(AID_UPDATE_ENGINE_LOG)
-#define AID_UPDATE_ENGINE_LOG 1096
-#endif
-    ids.erase(AID_UPDATE_ENGINE_LOG);
-    expected_ids.erase(AID_UPDATE_ENGINE_LOG);
-    if (getpwuid(AID_UPDATE_ENGINE_LOG)) {
-      EXPECT_STREQ(getpwuid(AID_UPDATE_ENGINE_LOG)->pw_name, "update_engine_log");
-    }
-  }
   // AID_AP_FIRMWARE (1097) was added in API level 37, but "trunk stable" means
-  // that the 2025Q{1,2} builds are tested with the _previous_ release's CTS.
+  // that the 2025Q* builds are tested with the _previous_ release's CTS.
   if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 36) {
 #if !defined(AID_AP_FIRMWARE)
 #define AID_AP_FIRMWARE 1097

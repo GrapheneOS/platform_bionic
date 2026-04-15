@@ -1134,8 +1134,6 @@ cc_library_static {
                 "arch-arm/cortex-a15/string/strcpy.S",
                 "arch-arm/cortex-a15/string/strlen.S",
 
-                "arch-arm/cortex-a53/string/memcpy.S",
-
                 "arch-arm/generic/string/memcmp.S",
             ],
         },

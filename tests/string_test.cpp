@@ -30,6 +30,7 @@
 #include <concepts>
 #include <limits>
 #include <numeric>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1854,8 +1855,8 @@ TEST(STRING_TEST, strncpy_chk2_bounds) {
 
   {
     std::vector<char> expected;
-    expected.insert(expected.end(), 16, 'a');
-    expected.insert(expected.end(), 16, 'b');
+    expected.append_range(std::views::repeat('a', 16));
+    expected.append_range(std::views::repeat('b', 16));
     ASSERT_EQ(0, memcmp(dst, expected.data(), 32));
   }
 
@@ -1864,8 +1865,8 @@ TEST(STRING_TEST, strncpy_chk2_bounds) {
   ASSERT_EQ(dst, __strncpy_chk2(dst, src, 32, 32, 10));
   {
     std::vector<char> expected;
-    expected.insert(expected.end(), 9, 'a');
-    expected.insert(expected.end(), 23, '\0');
+    expected.append_range(std::views::repeat('a', 9));
+    expected.append_range(std::views::repeat('\0', 23));
     ASSERT_EQ(0, memcmp(dst, expected.data(), 32));
   }
 #else   // __BIONIC__

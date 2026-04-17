@@ -1030,23 +1030,6 @@ int open_executable(const char* path, off64_t* file_offset, std::string* realpat
   return open_library_at_path(&zip_archive_cache, path, file_offset, realpath);
 }
 
-const char* fix_dt_needed(const char* dt_needed, const char* sopath __unused) {
-#if !defined(__LP64__)
-  if (get_application_target_sdk_version() < 23) {
-    const char* bname = basename(dt_needed);
-    if (bname != dt_needed) {
-      // Work around incorrect DT_NEEDED entries for old apps: http://b/21364029
-      if (!DL_ERROR_AFTER(23, "library \"%s\" has invalid DT_NEEDED entry \"%s\"",
-                          sopath, dt_needed)) {
-        add_dlwarning(sopath, "invalid DT_NEEDED entry",  dt_needed);
-        return bname;
-      }
-    }
-  }
-#endif
-  return dt_needed;
-}
-
 static bool find_loaded_library_by_inode(android_namespace_t* ns,
                                          const struct stat& file_stat,
                                          off64_t file_offset,
@@ -1227,7 +1210,7 @@ static bool load_library(android_namespace_t* ns,
 
   for (const ElfW(Dyn)* d = elf_reader.dynamic(); d->d_tag != DT_NULL; ++d) {
     if (d->d_tag == DT_NEEDED) {
-      const char* name = fix_dt_needed(elf_reader.get_string(d->d_un.d_val), elf_reader.name());
+      const char* name = elf_reader.get_string(d->d_un.d_val);
       LD_LOG(kLogDlopen, "load_library(ns=%s, task=%s): Adding DT_NEEDED task: %s",
              ns->get_name(), task->get_name(), name);
       load_tasks->push_back(LoadTask::create(name, si, ns, task->get_readers_map()));

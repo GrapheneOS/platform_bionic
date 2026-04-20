@@ -3236,21 +3236,6 @@ bool soinfo::prelink_image(bool dlext_use_relro) {
     }
   }
 
-  // Before API 23, the linker used the basename in place of DT_SONAME.
-  // After we switched, apps with libraries without a DT_SONAME stopped working:
-  // they could no longer be found by DT_NEEDED from another library.
-  // The main executable does not need to have a DT_SONAME.
-  // The linker has a DT_SONAME, but the soname_ field is initialized later on.
-  if (soname_.empty() && this != solist_get_executable() && !relocating_linker &&
-      get_application_target_sdk_version() < 23) {
-    soname_ = basename(realpath_.c_str());
-    // The `if` above means we don't get here for targetSdkVersion >= 23,
-    // so no need to check the return value of DL_ERROR_AFTER().
-    // We still call it rather than DL_WARN() to get the extra clarification.
-    DL_ERROR_AFTER(23, "\"%s\" has no DT_SONAME (will use %s instead)",
-                   get_realpath(), soname_.c_str());
-  }
-
   // Validate each library's verdef section once, so we don't have to validate
   // it each time we look up a symbol with a version.
   if (!validate_verdef_section(this)) return false;

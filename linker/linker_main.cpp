@@ -458,8 +458,7 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   for (const ElfW(Dyn)* d = si->dynamic; d->d_tag != DT_NULL; ++d) {
     if (d->d_tag == DT_NEEDED) {
-      const char* name = fix_dt_needed(si->get_string(d->d_un.d_val), si->get_realpath());
-      needed_library_name_list.push_back(name);
+      needed_library_name_list.push_back(si->get_string(d->d_un.d_val));
     }
   }
 

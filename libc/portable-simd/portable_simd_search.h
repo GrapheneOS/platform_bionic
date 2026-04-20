@@ -321,13 +321,13 @@ PSIMD_FLATTEN static typename Searcher::Result search_vectorized(
   // branches really badly, so it's a better balance if we can work in batches.
   // Work in batches until heuristics say that running down an unrolled
   // loop is likely to be better.
-  constexpr size_t unrolled_loop_size = 4;
+  constexpr size_t kUnrolledLoopSize = 4;
 
   static_assert(Bound::kIsMaxLengthGuaranteed || __builtin_popcount(Searcher::kBatchSize) == 1,
                 "If the max length isn't guaranteed, batch size must be a power of two!");
   static_assert(Searcher::kBatchSize > 1,
                 "Only searches with meaningful batches are supported at the moment.");
-  static_assert(Searcher::kBatchSize <= unrolled_loop_size,
+  static_assert(Searcher::kBatchSize <= kUnrolledLoopSize,
                 "Search batches can't exceed the post-loop unrolled loop size.");
 
   auto run_loop_until_near_end = [&]() PSIMD_FLATTEN -> optional<SearchResult> {
@@ -348,7 +348,7 @@ PSIMD_FLATTEN static typename Searcher::Result search_vectorized(
       PSIMD_DCHECK(!(reinterpret_cast<uintptr_t>(ptr) & misaligned_mask));
     }
 
-    while (bound.has_at_least_elems(unrolled_loop_size * d.MaxLanes())) {
+    while (bound.has_at_least_elems(kUnrolledLoopSize * d.MaxLanes())) {
       hn::VFromD<VectorTag> vecs[Searcher::kBatchSize];
 #pragma unroll
       for (size_t i = 0; i < Searcher::kBatchSize; ++i) {
@@ -365,17 +365,26 @@ PSIMD_FLATTEN static typename Searcher::Result search_vectorized(
     return {};
   };
 
-  if (!bound.remaining_elems().has_value()) {
-    if (const optional<SearchResult> result = run_loop_until_near_end()) {
-      return *result;
+  // Doing a few loops while we're in "small case" territory helps smaller
+  // cases. Up to this point, we've advanced anywhere from 1 to d.MaxBytes()
+  // bytes.
+  constexpr size_t kItersBeforeBatch = 2;
+  static_assert(kItersBeforeBatch <= kUnrolledLoopSize);
+  if (bound.has_at_least_elems(kItersBeforeBatch * d.MaxLanes())) {
+#pragma unroll
+    for (size_t i = 0; i < kItersBeforeBatch; ++i) {
+      if (const optional<SearchResult> x = check_ptr_and_advance()) {
+        return *x;
+      }
     }
-    // The `while` should never exit.
-    __builtin_unreachable();
-  }
 
-  if (*bound.remaining_elems() >= unrolled_loop_size * d.MaxLanes()) {
-    if (const optional<SearchResult> result = run_loop_until_near_end()) {
-      return *result;
+    if (bound.has_at_least_elems(kUnrolledLoopSize * d.MaxLanes())) {
+      if (const optional<SearchResult> result = run_loop_until_near_end()) {
+        return *result;
+      }
+      // If there's no bound, `run_loop_until_near_end` should never exit with
+      // a nonempty value.
+      PSIMD_DCHECK(bound.remaining_elems().has_value());
     }
   }
 

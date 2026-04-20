@@ -59,14 +59,6 @@
                                          // when load group is crossing
                                          // namespace boundary twice and second
                                          // local group depends on the same libraries.
-#define FLAG_RESERVED         0x00000200 // This flag was set when there is at least one
-                                         // outstanding thread_local dtor
-                                         // registered with this soinfo. In such
-                                         // a case the actual unload is
-                                         // postponed until the last thread_local
-                                         // destructor associated with this
-                                         // soinfo is executed and this flag is
-                                         // unset.
 #define FLAG_PRELINKED        0x00000400 // prelink_image has successfully processed this soinfo
 #define FLAG_GLOBALS_TAGGED   0x00000800 // globals have been tagged by MTE.
 #define FLAG_NEW_SOINFO       0x40000000 // new soinfo format

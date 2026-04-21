@@ -97,6 +97,10 @@ static LinkerTypeAllocator<LinkedListEntry<android_namespace_t>> g_namespace_lis
 static uint64_t g_module_load_counter = 0;
 static uint64_t g_module_unload_counter = 0;
 
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+static bool g_prepend_bundles_lib_dir;
+#endif
+
 static const char* const kLdConfigArchFilePath = "/system/etc/ld.config." ABI_STRING ".txt";
 
 static const char* const kLdConfigFilePath = "/system/etc/ld.config.txt";
@@ -2375,6 +2379,18 @@ static void add_soinfos_to_namespace(const soinfo_list_t& soinfos, android_names
 }
 
 std::vector<std::string> fix_lib_paths(std::vector<std::string> paths) {
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  // Prepend /system/${LIB}/bundles in front of /system/${LIB} to use bundled libraries.
+  if (g_prepend_bundles_lib_dir) {
+    for (size_t i = 0; i < paths.size(); ++i) {
+      if (paths[i] == kSystemLibDir) {
+        paths.insert(paths.begin() + i, std::string(kSystemLibDir) + "/bundles");
+        ++i;
+      }
+    }
+  }
+#endif
+
   // For the bootstrap linker, insert /system/${LIB}/bootstrap in front of /system/${LIB} in any
   // namespace search path. The bootstrap linker should prefer to use the bootstrap bionic libraries
   // (e.g. libc.so).
@@ -3538,7 +3554,22 @@ void init_sanitizer_mode(const char *interp ) {
 #endif
 }
 
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+static void setup_bundle_config() {
+  // The init process will optionally set LD_PREPEND_BUNDLES
+  // based on the experimentation flag.
+  const char* value = getenv("LD_PREPEND_BUNDLES");
+  if (value != nullptr) {
+    g_prepend_bundles_lib_dir = strcmp(value, "1") == 0;
+  }
+}
+#endif
+
 std::vector<android_namespace_t*> init_default_namespaces(const char* executable_path) {
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  setup_bundle_config();
+#endif
+
   g_default_namespace.set_name("(default)");
 
   const Config* config = nullptr;

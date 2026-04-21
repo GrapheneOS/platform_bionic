@@ -108,6 +108,9 @@ cc_defaults {
     cflags: linker_common_flags + select(release_flag("RELEASE_DEPRECATE_RUNTIME_APEX"), {
         true: ["-DRELEASE_DEPRECATE_RUNTIME_APEX"],
         default: [],
+    }) + select(release_flag("RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"), {
+        true: ["-DRELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING"],
+        default: [],
     }),
     asflags: linker_common_flags,
 

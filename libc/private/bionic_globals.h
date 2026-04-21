@@ -139,11 +139,8 @@ struct libc_shared_globals {
   void (*debuggerd_gwp_asan_pre_crash_report)(void* fault_addr) = nullptr;
   void (*debuggerd_gwp_asan_post_crash_report)(void* fault_addr) = nullptr;
 
-  const char* scudo_stack_depot = nullptr;
-  const char* scudo_region_info = nullptr;
-  const char* scudo_ring_buffer = nullptr;
-  size_t scudo_ring_buffer_size = 0;
-  size_t scudo_stack_depot_size = 0;
+  // Used by debuggerd handler code.
+  bool (*android_mallopt_func)(int, void*, size_t) = nullptr;
 
   HeapTaggingLevel initial_heap_tagging_level = M_HEAP_TAGGING_LEVEL_NONE;
   _Atomic(bool) memtag_currently_on = false;

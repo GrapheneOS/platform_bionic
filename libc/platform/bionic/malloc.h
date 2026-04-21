@@ -111,7 +111,39 @@ enum {
   //   arg_size = sizeof(bool)
   M_GET_DECAY_TIME_ENABLED = 12,
 #define M_GET_DECAY_TIME_ENABLED M_GET_DECAY_TIME_ENABLED
+  // Query error information for a faulting address.
+  // Result is assigned to the arg pointer's destination.
+  //   arg = android_mallopt_fault_info_t*
+  //   arg_size = sizeof(android_mallopt_fault_info_t)
+  M_GET_FAULT_INFORMATION = 13,
+#define M_MALLOPT M_MALLOPT
 };
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wnullability-completeness"
+typedef struct {
+  enum error_type {
+    NONE,
+    USE_AFTER_FREE,
+    BUFFER_OVERFLOW,
+    BUFFER_UNDERFLOW,
+  } type;
+
+  uintptr_t allocation_address;
+  uintptr_t allocation_size;
+
+  uint32_t allocation_tid;
+  uintptr_t allocation_trace[64];
+
+  uint32_t deallocation_tid;
+  uintptr_t deallocation_trace[64];
+} android_mallopt_error_report_t;
+
+typedef struct {
+  uintptr_t fault_address;
+  android_mallopt_error_report_t reports[3];
+} android_mallopt_fault_info_t;
+#pragma clang diagnostic pop
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wnullability-completeness"

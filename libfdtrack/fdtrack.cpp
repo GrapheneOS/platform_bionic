@@ -42,7 +42,6 @@
 #include <android/set_abort_message.h>
 #include <bionic/fdtrack.h>
 
-#include <android-base/no_destructor.h>
 #include <android-base/thread_annotations.h>
 #include <async_safe/log.h>
 #include <bionic/reserved_signals.h>
@@ -78,15 +77,15 @@ static void fd_hook(android_fdtrack_event* event);
 static constexpr size_t kFdTableSize = 4096;
 
 static bool installed = false;
-static std::array<FdEntry, kFdTableSize> stack_traces [[clang::no_destroy]];
+[[clang::no_destroy]] static std::array<FdEntry, kFdTableSize> stack_traces;
 static unwindstack::AndroidLocalUnwinder& Unwinder() {
   // Skip any initial frames from libfdtrack.so.
   // Also ignore frames from ART (http://b/236197847) because we'd rather spend
   // our precious few frames on the actual Java calling code rather than the
   // implementation of JNI!
-  static android::base::NoDestructor<unwindstack::AndroidLocalUnwinder> unwinder(
+  [[clang::no_destroy]] static unwindstack::AndroidLocalUnwinder unwinder(
       std::vector<std::string>{"libfdtrack.so", "libart.so"});
-  return *unwinder.get();
+  return unwinder;
 }
 
 __attribute__((constructor)) static void ctor() {

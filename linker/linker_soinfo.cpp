@@ -200,8 +200,8 @@ soinfo::soinfo(android_namespace_t* ns, const char* realpath, const struct stat*
     realpath_ = realpath;
   }
 
-  flags_ = FLAG_NEW_SOINFO;
-  version_ = SOINFO_VERSION;
+  flags_ = FLAG_SOINFO_HAS_VERSION;
+  version_ = 6; // See is_lp64_or_has_min_version().
 
   if (file_stat != nullptr) {
     this->st_dev_ = file_stat->st_dev;
@@ -624,8 +624,7 @@ const char* soinfo::get_soname() const {
 #endif
 }
 
-// This is a return on get_children()/get_parents() if
-// 'this->flags' does not have FLAG_NEW_SOINFO set.
+// Returned by get_children()/get_parents() if an app has inserted invalid soinfo entries.
 static soinfo_list_t g_empty_list;
 
 soinfo_list_t& soinfo::get_children() {
@@ -640,10 +639,9 @@ soinfo_list_t& soinfo::get_parents() {
   return is_lp64_or_has_min_version(0) ? parents_ : g_empty_list;
 }
 
-static std::vector<std::string> g_empty_runpath;
-
 const std::vector<std::string>& soinfo::get_dt_runpath() const {
-  return is_lp64_or_has_min_version(3) ? dt_runpath_ : g_empty_runpath;
+  static const std::vector<std::string> empty_runpath;
+  return is_lp64_or_has_min_version(3) ? dt_runpath_ : empty_runpath;
 }
 
 android_namespace_t* soinfo::get_primary_namespace() {

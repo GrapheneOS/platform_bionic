@@ -139,7 +139,11 @@ char* setlocale(int category, const char* locale_name) {
     }
   }
 
-  return const_cast<char*>("C.UTF-8");
+  // Although we've always behaved as if we're in a UTF-8 locale,
+  // we used to report "C" rather than "C.UTF-8",
+  // so we continue to do that for old apps for app compat reasons.
+  // https://issuetracker.google.com/502455534
+  return const_cast<char*>((android_get_application_target_sdk_version() <= 36) ? "C" : "C.UTF-8");
 }
 
 static locale_t* get_current_locale_ptr() {

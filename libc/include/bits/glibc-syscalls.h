@@ -969,6 +969,9 @@
 #if defined(__NR_rseq)
   #define SYS_rseq __NR_rseq
 #endif
+#if defined(__NR_rseq_slice_yield)
+  #define SYS_rseq_slice_yield __NR_rseq_slice_yield
+#endif
 #if defined(__NR_rt_sigaction)
   #define SYS_rt_sigaction __NR_rt_sigaction
 #endif

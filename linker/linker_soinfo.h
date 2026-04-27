@@ -42,6 +42,8 @@
 #include "private/bionic_elf_tls.h"
 #include "private/bionic_globals.h"
 
+// In theory these are all private and can be renumbered at will.
+// In practice, see the is_lp64_or_has_min_version() comment.
 #define FLAG_LINKED           0x00000001
 #define FLAG_EXE              0x00000004 // The main executable
 #define FLAG_LINKER           0x00000010 // The linker itself
@@ -61,9 +63,7 @@
                                          // local group depends on the same libraries.
 #define FLAG_PRELINKED        0x00000400 // prelink_image has successfully processed this soinfo
 #define FLAG_GLOBALS_TAGGED   0x00000800 // globals have been tagged by MTE.
-#define FLAG_NEW_SOINFO       0x40000000 // new soinfo format
-
-#define SOINFO_VERSION 6
+#define FLAG_SOINFO_HAS_VERSION 0x40000000
 
 ElfW(Addr) call_ifunc_resolver(ElfW(Addr) resolver_addr);
 
@@ -286,11 +286,18 @@ struct soinfo {
   bool can_unload() const;
   bool is_gnu_hash() const;
 
+  // Historically we had a lot of trouble with apps inserting their own soinfo structs into our
+  // data structures. To protect against this, we'd bump the version_ field every time we made
+  // an incompatible change. Anything that accesses "new" parts of soinfo calls this function first
+  // to see if it's one we created (or an app that's at least trying to be compatible). For LP64,
+  // though, we short-circuit this and just assume apps are well behaved. Because apps are now
+  // required to support LP64, we've stopped updating the version_ field.
+  // TODO: that _probably_ means this is obsolete even for ILP32 now, and can be removed.
   inline bool is_lp64_or_has_min_version(uint32_t min_version __unused) const {
 #if defined(__LP64__)
     return true;
 #else
-    return (flags_ & FLAG_NEW_SOINFO) != 0 && version_ >= min_version;
+    return (flags_ & FLAG_SOINFO_HAS_VERSION) != 0 && version_ >= min_version;
 #endif
   }
 
@@ -434,8 +441,6 @@ struct soinfo {
  private:
   bool relocate(const SymbolLookupList& lookup_list);
 
-  // This part of the structure is only available
-  // when FLAG_NEW_SOINFO is set in this->flags.
   uint32_t version_;
 
   // version >= 0

@@ -292,12 +292,14 @@ struct soinfo {
   // to see if it's one we created (or an app that's at least trying to be compatible). For LP64,
   // though, we short-circuit this and just assume apps are well behaved. Because apps are now
   // required to support LP64, we've stopped updating the version_ field.
-  // TODO: that _probably_ means this is obsolete even for ILP32 now, and can be removed.
   inline bool is_lp64_or_has_min_version(uint32_t min_version __unused) const {
 #if defined(__LP64__)
     return true;
 #else
-    return (flags_ & FLAG_SOINFO_HAS_VERSION) != 0 && version_ >= min_version;
+    // Given that LP64 hasn't been preserving backwards compatibility for years,
+    // we assume that ILP32 has moved on too.
+    CHECK((flags_ & FLAG_SOINFO_HAS_VERSION) != 0 && version_ >= min_version);
+    return true;
 #endif
   }
 

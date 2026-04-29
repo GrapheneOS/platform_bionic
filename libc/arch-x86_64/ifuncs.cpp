@@ -116,6 +116,12 @@ DEFINE_IFUNC_FOR(strnlen) {
 }
 STRNLEN_SHIM()
 
+DEFINE_IFUNC_FOR(strrchr) {
+  if (cpu_supports_x86_64_v3()) RETURN_FUNC(strrchr_func_t, portable_simd_strrchr_avx2);
+  RETURN_FUNC(strrchr_func_t, portable_simd_strrchr_sse);
+}
+STRRCHR_SHIM()
+
 DEFINE_IFUNC_FOR(wcslen) {
   if (cpu_supports_x86_64_v3()) RETURN_FUNC(wcslen_func_t, portable_simd_wcslen_avx2);
   RETURN_FUNC(wcslen_func_t, portable_simd_wcslen_sse);

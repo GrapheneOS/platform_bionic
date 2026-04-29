@@ -95,6 +95,108 @@ struct StrchrnulSearcher {
     return ptr + stdc_trailing_zeros(m);
   }
 };
+
+struct StrrchrSearcher {
+  using CharType = CharTraits::CharType;
+  using VectorTag = CharTraits::VectorTag;
+  using Result = optional<const CharType*>;
+  using ScalarMask = ScalarMaskForD<VectorTag>;
+
+  StrrchrSearcher(char c) : ch_(c) {}
+
+  // This must be a power of two since we have no bound. Experimentation on a
+  // 2024 Intel Core 3 100U doesn't show meaningful speedups with a batch size
+  // of 4, so stick with 2.
+  constexpr static size_t kBatchSize = 2;
+
+  PSIMD_FLATTEN Result find_result_in(const CharType* ptr, hn::VFromD<VectorTag> val,
+                                      optional<size_t> count = {},
+                                      optional<size_t> lanes_to_skip = {}) {
+    constexpr VectorTag d;
+
+    // We should never be bound by count, since this algorithm is unbounded.
+    PSIMD_DCHECK(!count.has_value());
+
+    size_t zero_mask = BitsFromMask(d, val == Zero(d));
+    size_t ch_mask = BitsFromMask(d, val == Set(d, ch_));
+    if (lanes_to_skip) {
+      zero_mask >>= *lanes_to_skip;
+      ch_mask >>= *lanes_to_skip;
+    }
+
+    if (zero_mask) {
+      return result_from_last_needle_mask(ptr, zero_mask, ch_mask);
+    }
+    if (ch_mask) {
+      last_ptr_ = ptr_plus_mask_offset(ptr, ch_mask);
+    }
+    return {};
+  }
+
+  PSIMD_FLATTEN Result find_result_in_batch(const CharType* ptr,
+                                            hn::VFromD<VectorTag> (&val)[kBatchSize]) {
+    constexpr VectorTag d;
+    const auto zero_mask_0 = val[0] == Zero(d);
+    const auto zero_mask_1 = val[1] == Zero(d);
+    const auto ch_mask_0 = val[0] == Set(d, ch_);
+    const auto ch_mask_1 = val[1] == Set(d, ch_);
+    const auto combined_zero_mask = BitsFromMask(d, Or(zero_mask_0, zero_mask_1));
+    if (!combined_zero_mask) {
+      if (const ScalarMask this_result = BitsFromMask(d, ch_mask_1)) {
+        last_ptr_ = ptr_plus_mask_offset(ptr + d.MaxLanes(), this_result);
+      } else if (const ScalarMask this_result = BitsFromMask(d, ch_mask_0)) {
+        last_ptr_ = ptr_plus_mask_offset(ptr, this_result);
+      }
+      return {};
+    }
+
+    if (const size_t zero_mask = BitsFromMask(d, zero_mask_0)) {
+      const ScalarMask this_result = BitsFromMask(d, ch_mask_0);
+      return result_from_last_needle_mask(ptr, zero_mask, this_result);
+    }
+
+    if (const ScalarMask this_result = BitsFromMask(d, ch_mask_1)) {
+      // N.B., can't use result_from_last_needle_mask here, since `last_ptr_`
+      // hasn't been populated from ch_mask_0 yet.
+      if (const ScalarMask m = clear_needle_mask_for_nul(combined_zero_mask, this_result)) {
+        return Result{ptr_plus_mask_offset(ptr + d.MaxLanes(), m)};
+      }
+    }
+
+    if (const ScalarMask this_result = BitsFromMask(d, ch_mask_0)) {
+      return Result{ptr_plus_mask_offset(ptr, this_result)};
+    }
+    return Result{last_ptr_};
+  }
+
+ private:
+  const char ch_;
+  const CharType* last_ptr_ = nullptr;
+
+  PSIMD_FLATTEN static ScalarMask clear_needle_mask_for_nul(ScalarMask nul_mask,
+                                                            ScalarMask needle_mask) {
+    PSIMD_DCHECK(nul_mask);
+
+    const ScalarMask lowest_nul_bit = nul_mask & -nul_mask;
+    const ScalarMask pre_nul_mask = lowest_nul_bit | (lowest_nul_bit - 1);
+    return needle_mask & pre_nul_mask;
+  }
+
+  PSIMD_FLATTEN Result result_from_last_needle_mask(const CharType* ptr, ScalarMask nul_mask,
+                                                    ScalarMask needle_mask) {
+    if (const ScalarMask mask = clear_needle_mask_for_nul(nul_mask, needle_mask)) {
+      return Result{ptr_plus_mask_offset(ptr, mask)};
+    }
+    return Result{last_ptr_};
+  }
+
+  PSIMD_FLATTEN static const CharType* ptr_plus_mask_offset(const CharType* ptr, ScalarMask m) {
+    PSIMD_DCHECK(m);
+    const size_t leading_zeros = stdc_leading_zeros(m);
+    const size_t highest_bit_index = sizeof(m) * 8 - 1 - leading_zeros;
+    return ptr + highest_bit_index;
+  }
+};
 }  // namespace
 }  // namespace portable_simd
 
@@ -115,7 +217,17 @@ PSIMD_LIBC_FUNCTION(char*, strchr, const char* s_raw, int c) {
   return result;
 }
 
+PSIMD_LIBC_FUNCTION(char*, strrchr, const char* s_raw, int c) {
+  const auto* s = reinterpret_cast<const CharTraits::CharType*>(s_raw);
+  // Note that this is a forward search since we don't know how long the string
+  // will be.
+  const CharTraits::CharType* result =
+      *search_vectorized<ForwardSearch<CharTraits>>(s, StrrchrSearcher(c), SearchUnbound());
+  return const_cast<char*>(reinterpret_cast<const char*>(result));
+}
+
 #if defined(__x86_64__)
 PSIMD_MAYBE_STRONG_ALIAS(strchr);
 PSIMD_MAYBE_STRONG_ALIAS(strchrnul);
+PSIMD_MAYBE_STRONG_ALIAS(strrchr);
 #endif

@@ -56,6 +56,8 @@ size_t portable_simd_strlen_avx2(const char*);
 size_t portable_simd_strlen_sse(const char*);
 size_t portable_simd_strnlen_avx2(const char*, size_t);
 size_t portable_simd_strnlen_sse(const char*, size_t);
+char* portable_simd_strrchr_avx2(const char*, int c);
+char* portable_simd_strrchr_sse(const char*, int c);
 size_t portable_simd_strspn_sse(const char*, const char*);
 size_t portable_simd_wcslen_avx2(const wchar_t*);
 size_t portable_simd_wcslen_sse(const wchar_t*);

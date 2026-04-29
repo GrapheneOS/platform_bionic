@@ -40,7 +40,6 @@
 #include "libc_init_common.h"
 #include "platform/bionic/macros.h"
 #include "platform/bionic/page.h"
-#include "platform/bionic/reserved_signals.h"
 #include "private/KernelArgumentBlock.h"
 #include "private/bionic_call_ifunc_resolver.h"
 #include "private/bionic_elf_tls.h"
@@ -148,15 +147,6 @@ static void layout_static_tls(KernelArgumentBlock& args) {
   layout.finish_layout();
 }
 
-void __libc_init_profiling_handlers() {
-  // The dynamic variant of this function is more interesting, but this
-  // at least ensures that static binaries aren't killed by the kernel's
-  // default disposition for these two real-time signals that would have
-  // handlers installed if this was a dynamic binary.
-  signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
-  signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
-}
-
 __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
     KernelArgumentBlock& args, void* raw_args [[maybe_unused]],
     int (*main)(int, char**, char**), structors_array_t const* const structors,
@@ -179,7 +169,6 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
 #endif
   __libc_init_scudo();
   __libc_globals.mutate(__libc_init_malloc);
-  __libc_init_profiling_handlers();
   __libc_init_fork_handler();
 
   call_ifunc_resolvers();

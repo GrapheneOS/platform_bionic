@@ -47,10 +47,7 @@ linker_common_flags = [
     "-fno-stack-protector",
     "-Wstrict-overflow=5",
     "-fvisibility=hidden",
-    "-Wall",
-    "-Wextra",
     "-Wunused",
-    "-Werror",
 ]
 
 // ========================================================
@@ -485,10 +482,7 @@ cc_library {
     name: "ld-android",
     srcs: ["ld_android.cpp"],
     cflags: [
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
     ],
     stl: "none",
 
@@ -525,10 +519,7 @@ cc_test {
 
     cflags: [
         "-g",
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
     ],
 
     // We need to access Bionic private headers in the linker.

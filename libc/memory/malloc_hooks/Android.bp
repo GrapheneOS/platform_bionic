@@ -32,8 +32,6 @@ cc_library {
     native_coverage: false,
 
     cflags: [
-        "-Wall",
-        "-Werror",
         "-fno-stack-protector",
     ],
 
@@ -65,11 +63,6 @@ cc_test {
     ],
     header_libs: [
         "bionic_libc_platform_headers",
-    ],
-
-    cflags: [
-        "-Wall",
-        "-Werror",
     ],
     test_suites: ["general-tests"],
 }

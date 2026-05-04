@@ -30,10 +30,7 @@ cc_library_static {
     ],
 
     cflags: [
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
     ],
 
     // For private/CFIShadow.h.
@@ -98,10 +95,7 @@ bionic_cc_library {
         srcs: ["libdl_static.cpp"],
     },
     cflags: [
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
     ],
     stl: "none",
 
@@ -159,10 +153,7 @@ bionic_cc_library {
     version_script: "libdl_android.map.txt",
 
     cflags: [
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
     ],
 
     stl: "none",

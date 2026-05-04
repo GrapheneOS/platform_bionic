@@ -441,8 +441,6 @@ bionic_cc_defaults {
         "-include freebsd-compat.h",
         "-fno-builtin",
         "-fno-math-errno",
-        "-Wall",
-        "-Werror",
         "-Wno-missing-braces",
         "-Wno-parentheses",
         "-Wno-sign-compare",
@@ -527,10 +525,6 @@ cc_library_static {
     local_include_dirs: [
         "upstream-freebsd/android/include/",
         "upstream-freebsd/lib/msun/src/",
-    ],
-    cflags: [
-        "-Wall",
-        "-Werror",
     ],
     srcs: [
         "upstream-freebsd/lib/msun/src/e_log10.c",

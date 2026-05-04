@@ -48,10 +48,7 @@ cc_defaults {
     cflags: [
         "-fstack-protector-all",
         "-g",
-        "-Wall",
-        "-Wextra",
         "-Wunused",
-        "-Werror",
         "-fno-builtin",
 
         // We want to test deprecated API too.
@@ -1406,12 +1403,12 @@ cc_defaults {
     enabled: true,
     clang_verify: true,
     cflags: [
-        "-Wall",
         "-Wno-error",
         "-fno-color-diagnostics",
         "-ferror-limit=10000",
         "-DCOMPILATION_TESTS=1",
         "-Wformat-nonliteral",
+        "-Wunused",
         "-U_FORTIFY_SOURCE",
     ],
     header_libs: ["libbase_headers"],

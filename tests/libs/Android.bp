@@ -21,10 +21,6 @@ package {
 cc_defaults {
     name: "bionic_testlib_defaults",
     host_supported: true,
-    cflags: [
-        "-Wall",
-        "-Werror",
-    ],
     ldflags: [
         "-Wl,--rpath,${ORIGIN}",
         "-Wl,--enable-new-dtags",
@@ -746,10 +742,6 @@ cc_test_library {
         "libtest_dt_runpath_b",
         "libtest_dt_runpath_c",
         "libtest_dt_runpath_y",
-    ],
-    cflags: [
-        "-Wall",
-        "-Werror",
     ],
     gtest: false,
     relative_install_path: "libtest_dt_runpath_d_zip",
@@ -1512,10 +1504,6 @@ cc_test_library {
 cc_binary_host {
     name: "bionic_tests_zipalign",
     srcs: ["bionic_tests_zipalign.cpp"],
-    cflags: [
-        "-Wall",
-        "-Werror",
-    ],
 
     static_libs: [
         "libziparchive",
@@ -1919,7 +1907,7 @@ cc_defaults {
     name: "memtag_globals_defaults",
     defaults: [
         "bionic_testlib_defaults",
-        "bionic_targets_only"
+        "bionic_targets_only",
     ],
     cflags: [
         "-Wno-array-bounds",
@@ -1932,21 +1920,21 @@ cc_defaults {
         memtag_globals: true,
         diag: {
             memtag_heap: true,
-        }
+        },
     },
 }
 
 cc_test_library {
     name: "memtag_globals_dso",
-    defaults: [ "memtag_globals_defaults" ],
+    defaults: ["memtag_globals_defaults"],
     srcs: ["memtag_globals_dso.cpp"],
 }
 
 cc_test {
     name: "memtag_globals_binary",
-    defaults: [ "memtag_globals_defaults" ],
+    defaults: ["memtag_globals_defaults"],
     srcs: ["memtag_globals_binary.cpp"],
-    shared_libs: [ "memtag_globals_dso" ],
+    shared_libs: ["memtag_globals_dso"],
     // This binary is used in the bionic-unit-tests as a data dependency, and is
     // in the same folder as memtag_globals_dso. But, the default cc_test rules
     // make this binary (when just explicitly built and shoved in
@@ -1960,9 +1948,9 @@ cc_test {
 
 cc_test {
     name: "memtag_globals_binary_static",
-    defaults: [ "memtag_globals_defaults" ],
+    defaults: ["memtag_globals_defaults"],
     srcs: ["memtag_globals_binary.cpp"],
-    static_libs: [ "memtag_globals_dso" ],
+    static_libs: ["memtag_globals_dso"],
     no_named_install_directory: true,
     static_executable: true,
 }
@@ -1971,13 +1959,13 @@ cc_test {
 // globals would have out-of-bounds RELR relocations, which where then `ldg`'d,
 // which resulted in linker crashes.
 cc_test {
-  name: "mte_globals_relr_regression_test_b_314038442",
-  defaults: [
+    name: "mte_globals_relr_regression_test_b_314038442",
+    defaults: [
         "bionic_testlib_defaults",
-        "bionic_targets_only"
+        "bionic_targets_only",
     ],
-    cflags: [ "-Wno-array-bounds" ],
-    ldflags: [ "-Wl,--pack-dyn-relocs=relr" ],
+    cflags: ["-Wno-array-bounds"],
+    ldflags: ["-Wl,--pack-dyn-relocs=relr"],
     srcs: ["mte_globals_relr_regression_test_b_314038442.cpp"],
     no_named_install_directory: true,
     sanitize: {
@@ -1987,16 +1975,16 @@ cc_test {
 
 // Same test as above, but also for MTE globals, just for the sake of it.
 cc_test {
-  name: "mte_globals_relr_regression_test_b_314038442_mte",
-  defaults: [
+    name: "mte_globals_relr_regression_test_b_314038442_mte",
+    defaults: [
         "bionic_testlib_defaults",
-        "bionic_targets_only"
+        "bionic_targets_only",
     ],
-    cflags: [ "-Wno-array-bounds" ],
-    ldflags: [ "-Wl,--pack-dyn-relocs=relr" ],
+    cflags: ["-Wno-array-bounds"],
+    ldflags: ["-Wl,--pack-dyn-relocs=relr"],
     srcs: ["mte_globals_relr_regression_test_b_314038442.cpp"],
     no_named_install_directory: true,
     sanitize: {
-      memtag_globals: true,
+        memtag_globals: true,
     },
 }

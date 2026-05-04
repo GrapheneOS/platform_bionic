@@ -20,8 +20,6 @@ license {
 
 libc_common_flags = [
     "-D_LIBC=1",
-    "-Wall",
-    "-Wextra",
     "-Wunused",
     "-Wno-char-subscripts",
     "-Wno-deprecated-declarations",
@@ -33,7 +31,6 @@ libc_common_flags = [
     "-Werror=pointer-to-int-cast",
     "-Werror=int-to-pointer-cast",
     "-Werror=type-limits",
-    "-Werror",
 
     // Clang's exit-time destructor registration hides __dso_handle, but
     // __dso_handle needs to have default visibility on ARM32. See b/73485611.
@@ -2054,8 +2051,6 @@ cc_defaults {
     crt: true,
     cflags: [
         "-Wno-gcc-compat",
-        "-Wall",
-        "-Werror",
     ],
     sanitize: {
         never: true,
@@ -2191,9 +2186,6 @@ cc_library_static {
         "bionic/libc/platform",
     ],
     cflags: [
-        "-Wall",
-        "-Werror",
-
         "-DBIONIC_RUST_BAREMETAL",
     ],
     asflags: [
@@ -2275,10 +2267,6 @@ cc_library_static {
     ],
     include_dirs: [
         "bionic/libc/platform",
-    ],
-    cflags: [
-        "-Wall",
-        "-Werror",
     ],
     whole_static_libs: [
         "libarm-optimized-routines-mem",
@@ -2448,7 +2436,6 @@ cc_defaults {
     cflags: [
         "-dD",
         "-E",
-        "-Wall",
         "-Werror",
         // Soong implicitly adds a -c argument that we override with -E.
         // Suppress Clang's error about the unused -c argument.
@@ -2858,10 +2845,6 @@ cc_library {
     ],
 
     export_include_dirs: ["seccomp/include"],
-    cflags: [
-        "-Wall",
-        "-Werror",
-    ],
     shared: {
         shared_libs: ["libbase"],
     },

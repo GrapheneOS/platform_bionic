@@ -156,6 +156,11 @@ struct soinfo {
   const ElfW(Phdr)* phdr;
   size_t phnum;
 #if !defined(__LP64__)
+  // These fields, unused0 ... unused5 can probably be removed,
+  // though see the is_lp64_or_has_min_version() comment,
+  // and consider removing these _after_ removing is_lp64_or_has_min_version().
+  // The fact that these are all in the "unversioned" part of the struct
+  // makes their removal more likely to cause trouble.
   ElfW(Addr) unused0; // DO NOT USE, maintained for compatibility.
 #endif
   ElfW(Addr) base;

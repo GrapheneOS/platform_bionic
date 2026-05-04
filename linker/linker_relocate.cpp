@@ -183,8 +183,8 @@ static bool process_relocation_impl(Relocator& relocator, const rel_t& reloc) {
   // in 16KiB compat mode, the .text segment is writable (but not executable). To call an ifunc,
   // temporarily remap the segment as executable (but not writable). Then switch it back to continue
   // applying relocations in the segment.
-#if defined(__LP64__)
   const bool handle_text_protection = relocator.si->should_use_16kib_app_compat();
+#if defined(__LP64__)
   auto protect_segments = [&]() {
     return relocator.si->protect_16kib_app_compat_code();
   };
@@ -192,7 +192,6 @@ static bool process_relocation_impl(Relocator& relocator, const rel_t& reloc) {
     return relocator.si->unprotect_16kib_app_compat_code();
   };
 #else
-  const bool handle_text_protection = IsGeneral && relocator.si->has_text_relocations;
   auto protect_segments = [&]() {
     // Make .text executable.
     return phdr_table_protect_segments(relocator.si->phdr, relocator.si->phnum,
@@ -566,9 +565,6 @@ static bool packed_relocate_impl(Relocator& relocator, sleb128_decoder decoder) 
 }
 
 static bool needs_slow_relocate_loop(const Relocator& relocator __unused) {
-#if !defined(__LP64__)
-  if (relocator.si->has_text_relocations) return true;
-#endif
   // Both LD_DEBUG relocation logging and statistics need the slow path.
   if (g_linker_debug_config.any || g_linker_debug_config.statistics) {
     return true;

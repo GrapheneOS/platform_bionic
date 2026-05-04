@@ -231,7 +231,7 @@ struct soinfo {
   ElfW(Addr) load_bias;
 
 #if !defined(__LP64__)
-  bool has_text_relocations;
+  bool unused5; // DO NOT USE, maintained for compatibility
 #endif
   bool has_DT_SYMBOLIC;
 

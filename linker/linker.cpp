@@ -3083,13 +3083,8 @@ bool soinfo::prelink_image(bool dlext_use_relro) {
         break;
 
       case DT_TEXTREL:
-#if defined(__LP64__)
         DL_ERR("\"%s\" has text relocations", get_realpath());
         return false;
-#else
-        has_text_relocations = true;
-        break;
-#endif
 
       case DT_SYMBOLIC:
         has_DT_SYMBOLIC = true;
@@ -3101,12 +3096,8 @@ bool soinfo::prelink_image(bool dlext_use_relro) {
 
       case DT_FLAGS:
         if (d->d_un.d_val & DF_TEXTREL) {
-#if defined(__LP64__)
           DL_ERR("\"%s\" has text relocations", get_realpath());
           return false;
-#else
-          has_text_relocations = true;
-#endif
         }
         if (d->d_un.d_val & DF_SYMBOLIC) {
           has_DT_SYMBOLIC = true;
@@ -3293,38 +3284,11 @@ bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group
     target_sdk_version_ = get_application_target_sdk_version();
   }
 
-#if !defined(__LP64__)
-  if (has_text_relocations) {
-    if (DL_ERROR_AFTER(23, "\"%s\" has text relocations", get_realpath())) {
-      return false;
-    }
-    add_dlwarning(get_realpath(), "text relocations");
-    // Make segments writable to allow text relocations to work properly. We will later call
-    // phdr_table_protect_segments() after all of them are applied.
-    if (phdr_table_unprotect_segments(phdr, phnum, load_bias, should_pad_segments_,
-                                      should_use_16kib_app_compat_) < 0) {
-      DL_ERR("can't unprotect loadable segments for \"%s\": %m", get_realpath());
-      return false;
-    }
-  }
-#endif
-
   if (this != solist_get_vdso() && !relocate(lookup_list)) {
     return false;
   }
 
   LD_DEBUG(any, "[ finished linking %s ]", get_realpath());
-
-#if !defined(__LP64__)
-  if (has_text_relocations) {
-    // All relocations are done, we can protect our segments back to read-only.
-    if (phdr_table_protect_segments(phdr, phnum, load_bias, should_pad_segments_,
-                                    should_use_16kib_app_compat_) < 0) {
-      DL_ERR("can't protect segments for \"%s\": %m", get_realpath());
-      return false;
-    }
-  }
-#endif
 
   // We can also turn on GNU RELRO protection if we're not linking the dynamic linker
   // itself --- it can't make system calls yet, and will have to call protect_relro later.

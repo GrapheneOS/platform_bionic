@@ -35,12 +35,6 @@ cc_defaults {
     name: "memory_replay_flag_defaults",
 
     host_supported: true,
-
-    cflags: [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-    ],
 }
 
 cc_defaults {

@@ -33,12 +33,6 @@ cc_defaults {
     name: "memory_trace_analysis_defaults",
     host_supported: true,
 
-    cflags: [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-    ],
-
     srcs: [
         "OpGenAnalysis.cpp",
         "OpOverlapAnalysis.cpp",

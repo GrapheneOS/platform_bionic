@@ -63,12 +63,12 @@ cc_defaults {
     name: "linker_reloc_bench_defaults",
     defaults: [
         "bionic_spawn_benchmark_targets",
-
-        // The generated .S files don't include the note,
-        // and the gen_bench.sh script doesn't work.
-        "no_bti",
     ],
     header_libs: ["linker_reloc_bench_headers"],
+    include_dirs: [
+        // Needed for <private/bionic_asm.h>
+        "bionic/libc",
+    ],
     stl: "none",
     gtest: false,
 }

@@ -42,6 +42,11 @@
 #define DATA_WORD(val) .quad val
 #define MAIN .globl main; main: mov w0, wzr; ret
 
+// This is meaningless because there's no code,
+// but there's no reason to have an exception to "bti everywhere".
+#include <private/bionic_asm.h>
+NOTE_GNU_PROPERTY()
+
 #elif defined(__riscv)
 
 #define GOT_RELOC(sym) lga a0, sym

@@ -255,7 +255,10 @@ PSIMD_LIBC_FUNCTION(char*, __strrchr_chk, const char* s_raw, int c, size_t s_len
   return const_cast<char*>(reinterpret_cast<const char*>(*maybe_result));
 }
 
-#if defined(__x86_64__)
+#if defined(__aarch64__)
+PSIMD_MAYBE_STRONG_ALIAS(__strchr_chk);
+PSIMD_MAYBE_STRONG_ALIAS(__strrchr_chk);
+#elif defined(__x86_64__)
 PSIMD_MAYBE_STRONG_ALIAS(__strchr_chk);
 PSIMD_MAYBE_STRONG_ALIAS(__strrchr_chk);
 PSIMD_MAYBE_STRONG_ALIAS(strchr);

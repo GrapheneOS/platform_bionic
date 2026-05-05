@@ -33,8 +33,12 @@
 extern "C" {
 
 // arm64
+char* portable_simd___strchr_chk_neon(const char*, int c, size_t n);
+char* portable_simd___strchr_chk_neon_mte(const char*, int c, size_t n);
 size_t portable_simd_strcspn_neon(const char*, const char*);
 size_t portable_simd_strcspn_neon_mte(const char*, const char*);
+char* portable_simd___strrchr_chk_neon(const char*, int c, size_t n);
+char* portable_simd___strrchr_chk_neon_mte(const char*, int c, size_t n);
 size_t portable_simd_strspn_neon(const char*, const char*);
 size_t portable_simd_strspn_neon_mte(const char*, const char*);
 size_t portable_simd_wcslen_neon(const wchar_t*);

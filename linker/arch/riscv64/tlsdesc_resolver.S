@@ -48,6 +48,9 @@
   .cfi_same_value \reg
 .endm
 
+// See https://github.com/riscv-non-isa/riscv-elf-psabi-doc/pull/496.
+// If/when LLVM knows that callers need to do this themselves,
+// we can remove this, but for now this is the safe compatible choice.
 .macro spill_vector_regs
   csrr a3, vlenb
   slli a3, a3, 3

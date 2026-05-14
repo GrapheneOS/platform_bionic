@@ -161,7 +161,7 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
   layout_static_tls(args);
   __libc_init_main_thread_final();
   __libc_init_common();
-#if !__has_feature(hwaddress_sanitizer)
+#if defined(__aarch64__) && !__has_feature(hwaddress_sanitizer)
   __libc_init_mte(/*memtag_dynamic_entries=*/nullptr,
                   reinterpret_cast<ElfW(Phdr)*>(getauxval(AT_PHDR)), getauxval(AT_PHNUM),
                   /*load_bias = */ 0);
@@ -184,7 +184,7 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
   if (structors->fini_array_count > 0) {
     __cxa_atexit(call_fini_array, const_cast<structors_array_t*>(structors), nullptr);
   }
-#if !__has_feature(hwaddress_sanitizer)
+#if defined(__aarch64__) && !__has_feature(hwaddress_sanitizer)
   __libc_init_mte_late();
 #endif
 

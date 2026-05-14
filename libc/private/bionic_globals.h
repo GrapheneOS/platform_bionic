@@ -160,10 +160,7 @@ struct libc_shared_globals {
 };
 
 __LIBC_HIDDEN__ libc_shared_globals* __libc_shared_globals();
-__LIBC_HIDDEN__ bool __libc_mte_enabled();
-__LIBC_HIDDEN__ void __libc_init_mte(const memtag_dynamic_entries_t*, const void*, size_t,
-                                     uintptr_t);
-__LIBC_HIDDEN__ void __libc_init_mte_stack(void*);
+
 __LIBC_HIDDEN__ void __libc_init_fdsan();
 __LIBC_HIDDEN__ void __libc_init_fdtrack();
 __LIBC_HIDDEN__ void __libc_init_profiling_handlers();
@@ -171,6 +168,14 @@ __LIBC_HIDDEN__ void __libc_init_profiling_handlers();
 __LIBC_HIDDEN__ void __libc_init_malloc(libc_globals* globals);
 __LIBC_HIDDEN__ void __libc_init_setjmp_cookie(libc_globals* globals);
 __LIBC_HIDDEN__ void __libc_init_vdso(libc_globals* globals);
+
+#if defined(__aarch64__)
+__LIBC_HIDDEN__ void __libc_init_mte(const memtag_dynamic_entries_t*, const void*, size_t, uintptr_t);
+__LIBC_HIDDEN__ void __libc_init_mte_stack(void*);
+__LIBC_HIDDEN__ bool __libc_mte_enabled();
+#else
+static inline bool __libc_mte_enabled() { return false; }
+#endif
 
 #if defined(__i386__)
 __LIBC_HIDDEN__ extern void* __libc_sysinfo;

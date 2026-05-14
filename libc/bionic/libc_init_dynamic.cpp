@@ -159,7 +159,9 @@ __noreturn void __libc_init(void* raw_args,
     __cxa_atexit(__libc_fini,structors->fini_array,nullptr);
   }
 
+#if defined(__aarch64__)
   __libc_init_mte_late();
+#endif
 
   // This roundabout way is needed so we don't use the static libc linked into the linker, which
   // will not affect the process.

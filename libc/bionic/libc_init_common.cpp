@@ -120,10 +120,10 @@ void __libc_init_scudo() {
 #endif
 }
 
+#if defined(__aarch64__)
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 __attribute__((no_sanitize("hwaddress", "memtag"))) void
 __libc_init_mte_late() {
-#if defined(__aarch64__)
   if (!__libc_shared_globals()->heap_tagging_upgrade_timer_sec) {
     return;
   }
@@ -162,8 +162,8 @@ __libc_init_mte_late() {
   async_safe_format_log(
       ANDROID_LOG_INFO, "libc", "Armed MTE downgrade timer for %" PRId64 " s",
       __libc_shared_globals()->heap_tagging_upgrade_timer_sec);
-#endif
 }
+#endif
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 void __libc_add_main_thread() {

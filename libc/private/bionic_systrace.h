@@ -24,7 +24,7 @@
 //   ScopedTrace("Trace message");
 // The trace will end when the contructor goes out of scope.
 
-class __LIBC_HIDDEN__ ScopedTrace {
+class ScopedTrace {
  public:
   explicit ScopedTrace(const char* message);
   ~ScopedTrace();

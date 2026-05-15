@@ -37,7 +37,7 @@
 
 #include "bionic_elf_dtv_offset.h"
 
-__LIBC_HIDDEN__ extern _Atomic(size_t) __libc_tls_generation_copy;
+extern _Atomic(size_t) __libc_tls_generation_copy;
 
 struct TlsAlign {
   size_t value = 1;
@@ -65,10 +65,10 @@ struct TlsSegment {
   size_t init_size = 0;
 };
 
-__LIBC_HIDDEN__ bool __bionic_get_tls_segment(const ElfW(Phdr)* phdr_table, size_t phdr_count,
+bool __bionic_get_tls_segment(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                               ElfW(Addr) load_bias, TlsSegment* out);
 
-__LIBC_HIDDEN__ bool __bionic_check_tls_align(size_t align);
+bool __bionic_check_tls_align(size_t align);
 
 struct StaticTlsLayout {
   constexpr StaticTlsLayout() {}

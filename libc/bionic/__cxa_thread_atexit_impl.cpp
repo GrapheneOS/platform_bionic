@@ -48,7 +48,7 @@ int __cxa_thread_atexit_impl(void (*func) (void *), void *arg, void *dso_handle)
   return 0;
 }
 
-extern "C" __LIBC_HIDDEN__ void __cxa_thread_finalize() {
+extern "C" void __cxa_thread_finalize() {
   pthread_internal_t* thread = __get_thread();
   while (thread->thread_local_dtors != nullptr) {
     thread_local_dtor* current = thread->thread_local_dtors;

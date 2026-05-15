@@ -75,7 +75,7 @@ static inline pthread_key_data_t* get_thread_key_data() {
 
 // Called from pthread_exit() to remove all pthread keys. This must call the destructor of
 // all keys that have a non-NULL data value and a non-NULL destructor.
-__LIBC_HIDDEN__ void pthread_key_clean_all() {
+void pthread_key_clean_all() {
   // Because destructors can do funky things like deleting/creating other keys,
   // we need to implement this in a loop.
   pthread_key_data_t* key_data = get_thread_key_data();

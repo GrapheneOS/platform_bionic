@@ -173,7 +173,7 @@ extern "C" int __register_atfork(void (*prepare)(void), void (*parent)(void),
   return 0;
 }
 
-extern "C" __LIBC_HIDDEN__ void __unregister_atfork(void* dso) {
+extern "C" void __unregister_atfork(void* dso) {
   pthread_mutex_lock(&g_atfork_list_mutex);
   g_atfork_list.remove_if([&](const atfork_t* entry) {
     return entry->dso_handle == dso;

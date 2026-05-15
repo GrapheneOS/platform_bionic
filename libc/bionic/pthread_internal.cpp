@@ -178,7 +178,7 @@ void __find_main_stack_limits(uintptr_t* low, uintptr_t* high) {
 }
 
 #if defined(__aarch64__)
-__LIBC_HIDDEN__ void* __allocate_stack_mte_ringbuffer(size_t n, pthread_internal_t* thread) {
+void* __allocate_stack_mte_ringbuffer(size_t n, pthread_internal_t* thread) {
   const char* name;
   if (thread == nullptr) {
     name = "stack_mte_ring:main";

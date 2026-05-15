@@ -36,7 +36,6 @@ struct __res_state;
 /* sets the name server addresses to the provided res_state structure. The
  * name servers are retrieved from the cache which is associated
  * with the network to which the res_state structure is associated */
-__LIBC_HIDDEN__
 extern void _resolv_populate_res_for_net(struct __res_state* statp);
 
 typedef enum {
@@ -46,7 +45,6 @@ typedef enum {
     RESOLV_CACHE_FOUND         /* the cache found the answer */
 } ResolvCacheStatus;
 
-__LIBC_HIDDEN__
 extern ResolvCacheStatus
 _resolv_cache_lookup( unsigned              netid,
                       const void*           query,
@@ -58,7 +56,6 @@ _resolv_cache_lookup( unsigned              netid,
 /* add a (query,answer) to the cache, only call if _resolv_cache_lookup
  * did return RESOLV_CACHE_NOTFOUND
  */
-__LIBC_HIDDEN__
 extern void
 _resolv_cache_add( unsigned              netid,
                    const void*           query,
@@ -67,7 +64,6 @@ _resolv_cache_add( unsigned              netid,
                    int                   answerlen );
 
 /* Notify the cache a request failed */
-__LIBC_HIDDEN__
 extern void
 _resolv_cache_query_failed( unsigned     netid,
                    const void* query,

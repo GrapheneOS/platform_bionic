@@ -196,7 +196,6 @@ typedef struct __res_state *res_state;
 /* Retrieve a local copy of the stats for the given netid. The buffer must have space for
  * MAXNS __resolver_stats. Returns the revision id of the resolvers used.
  */
-__LIBC_HIDDEN__
 extern int
 _resolv_cache_get_resolver_stats( unsigned netid, struct __res_params* params,
         struct __res_stats stats[MAXNS]);
@@ -204,7 +203,6 @@ _resolv_cache_get_resolver_stats( unsigned netid, struct __res_params* params,
 /* Add a sample to the shared struct for the given netid and server, provided that the
  * revision_id of the stored servers has not changed.
  */
-__LIBC_HIDDEN__
 extern void
 _resolv_cache_add_resolver_stats_sample( unsigned netid, int revision_id, int ns,
         const struct __res_sample* sample, int max_samples);
@@ -294,8 +292,8 @@ union res_sockaddr_union {
 /*			0x00010000	*/
 
 /* Things involving an internal (static) resolver context. */
-__LIBC_HIDDEN__ extern struct __res_state *__res_get_state(void);
-__LIBC_HIDDEN__ extern void __res_put_state(struct __res_state *);
+extern struct __res_state *__res_get_state(void);
+extern void __res_put_state(struct __res_state *);
 
 #ifndef ANDROID_CHANGES
 /*
@@ -331,7 +329,7 @@ const char *	hostalias(const char *);
 void		p_query(const u_char *);
 void		res_close(void);
 int		res_init(void);
-__LIBC_HIDDEN__ int		res_opt(int, u_char *, int, int);
+int		res_opt(int, u_char *, int, int);
 int		res_isourserver(const struct sockaddr_in *);
 int		res_mkquery(int, const char *, int, int, const u_char *, int, const u_char *, u_char *, int);
 int		res_query(const char *, int, int, u_char *, int);
@@ -348,11 +346,11 @@ int		res_send(const u_char *, int, u_char *, int);
  * Make them go away if a client is including this
  *
  */
-__LIBC_HIDDEN__ extern const struct res_sym __p_key_syms[];
-__LIBC_HIDDEN__ extern const struct res_sym __p_cert_syms[];
+extern const struct res_sym __p_key_syms[];
+extern const struct res_sym __p_cert_syms[];
 extern const struct res_sym __p_class_syms[];
 extern const struct res_sym __p_type_syms[];
-__LIBC_HIDDEN__ extern const struct res_sym __p_rcode_syms[];
+extern const struct res_sym __p_rcode_syms[];
 #endif /* SHARED_LIBBIND */
 
 #ifndef ANDROID_CHANGES
@@ -441,7 +439,7 @@ const char *	p_class(int);
 const char *	p_time(uint32_t);
 const char *	p_type(int);
 const char *	p_rcode(int);
-__LIBC_HIDDEN__ const char *	p_sockun(union res_sockaddr_union, char *, size_t);
+const char *	p_sockun(union res_sockaddr_union, char *, size_t);
 const u_char *	p_cdnname(const u_char *, const u_char *, int, FILE *);
 const u_char *	p_cdname(const u_char *, const u_char *, FILE *);
 const u_char *	p_fqnname(const u_char *, const u_char *,
@@ -454,12 +452,12 @@ int		res_nameinquery(const char *, int, int, const u_char *,
 				     const u_char *);
 int		res_queriesmatch(const u_char *, const u_char *,
 				      const u_char *, const u_char *);
-__LIBC_HIDDEN__ const char *	p_section(int, int);
+const char *	p_section(int, int);
 /* Things involving a resolver context. */
 int		res_ninit(res_state);
 int		res_nisourserver(const res_state, const struct sockaddr_in *);
 void		fp_resstat(const res_state, FILE *);
-__LIBC_HIDDEN__ void		res_pquery(const res_state, const u_char *, int, FILE *);
+void		res_pquery(const res_state, const u_char *, int, FILE *);
 const char *	res_hostalias(const res_state, const char *, char *, size_t);
 int		res_nquery(res_state, const char *, int, int, u_char *, int);
 int		res_nsearch(res_state, const char *, int, int, u_char *, int);
@@ -477,27 +475,27 @@ int		res_findzonecut2(res_state, const char *, ns_class, int,
 				      char *, size_t,
 				      union res_sockaddr_union *, int);
 void		res_nclose(res_state);
-__LIBC_HIDDEN__ int		res_nopt(res_state, int, u_char *, int, int);
+int		res_nopt(res_state, int, u_char *, int, int);
 void		res_send_setqhook(res_send_qhook);
 void		res_send_setrhook(res_send_rhook);
-__LIBC_HIDDEN__ int		__res_vinit(res_state, int);
+int		__res_vinit(res_state, int);
 void		res_destroyservicelist(void);
 const char *	res_servicename(uint16_t, const char *);
 const char *	res_protocolname(int);
 void		res_destroyprotolist(void);
 void		res_buildprotolist(void);
-__LIBC_HIDDEN__ const char *	res_get_nibblesuffix(res_state);
-__LIBC_HIDDEN__ const char *	res_get_nibblesuffix2(res_state);
-__LIBC_HIDDEN__ void		res_ndestroy(res_state);
-__LIBC_HIDDEN__ uint16_t	res_nametoclass(const char *, int *);
-__LIBC_HIDDEN__ uint16_t	res_nametotype(const char *, int *);
-__LIBC_HIDDEN__ void		res_setservers(res_state,
+const char *	res_get_nibblesuffix(res_state);
+const char *	res_get_nibblesuffix2(res_state);
+void		res_ndestroy(res_state);
+uint16_t	res_nametoclass(const char *, int *);
+uint16_t	res_nametotype(const char *, int *);
+void		res_setservers(res_state,
 				    const union res_sockaddr_union *, int);
-__LIBC_HIDDEN__ int		res_getservers(res_state,
+int		res_getservers(res_state,
 				    union res_sockaddr_union *, int);
 
 struct android_net_context; /* forward */
-__LIBC_HIDDEN__ void res_setnetcontext(res_state, const struct android_net_context *);
+void res_setnetcontext(res_state, const struct android_net_context *);
 
 // We use the OpenBSD __res_randomid...
 u_int __res_randomid(void);

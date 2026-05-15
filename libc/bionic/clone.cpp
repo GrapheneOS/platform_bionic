@@ -47,7 +47,7 @@ extern "C" __noreturn void __exit(int status);
 
 // Called from the __bionic_clone assembler to call the thread function then exit.
 __attribute__((no_sanitize("hwaddress")))
-extern "C" __LIBC_HIDDEN__ void __start_thread(int (*fn)(void*), void* arg) {
+extern "C" void __start_thread(int (*fn)(void*), void* arg) {
   BIONIC_STOP_UNWIND;
 
   pthread_internal_t* self = __get_thread();

@@ -55,26 +55,26 @@ __noreturn void __libc_init(void* raw_args,
                             void* unused,
                             int (*main)(int, char**, char**),
                             structors_array_t const* const structors);
-__LIBC_HIDDEN__ void __libc_fini(void* finit_array);
+void __libc_fini(void* finit_array);
 
 __END_DECLS
 
 #if defined(__cplusplus)
 
-__LIBC_HIDDEN__ void __libc_init_globals();
+void __libc_init_globals();
 
-__LIBC_HIDDEN__ void __libc_init_common();
+void __libc_init_common();
 
-__LIBC_HIDDEN__ void __libc_init_scudo();
+void __libc_init_scudo();
 
-__LIBC_HIDDEN__ void __libc_init_mte_late();
+void __libc_init_mte_late();
 
-__LIBC_HIDDEN__ void __libc_init_AT_SECURE(char** envp);
+void __libc_init_AT_SECURE(char** envp);
 
 // The fork handler must be initialised after __libc_init_malloc, as
 // pthread_atfork may call malloc() during its once-init.
-__LIBC_HIDDEN__ void __libc_init_fork_handler();
+void __libc_init_fork_handler();
 
-__LIBC_HIDDEN__ void __libc_set_target_sdk_version(int target);
+void __libc_set_target_sdk_version(int target);
 
 #endif

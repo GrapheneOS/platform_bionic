@@ -46,7 +46,7 @@ const char* const sys_signame[NSIG] = {
 #include "private/bionic_sigdefs.h"
 };
 
-extern "C" __LIBC_HIDDEN__ const char* __strsignal(int signal_number, char* buf, size_t buf_len) {
+extern "C" const char* __strsignal(int signal_number, char* buf, size_t buf_len) {
   if (signal_number >= SIGHUP && signal_number < SIGSYS) {
     return sys_siglist[signal_number];
   }

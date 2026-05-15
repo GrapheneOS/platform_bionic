@@ -67,7 +67,7 @@ void memtag_stack_dlopen_callback() {
 // Use an initializer so __libc_sysinfo will have a fallback implementation
 // while .preinit_array constructors run.
 #if defined(__i386__)
-__LIBC_HIDDEN__ void* __libc_sysinfo = reinterpret_cast<void*>(__libc_int0x80);
+void* __libc_sysinfo = reinterpret_cast<void*>(__libc_int0x80);
 #endif
 
 extern "C" __attribute__((weak)) void __hwasan_library_loaded(ElfW(Addr) base,
@@ -174,6 +174,6 @@ __noreturn void __libc_init(void* raw_args,
 
 extern "C" libc_shared_globals* __loader_shared_globals();
 
-__LIBC_HIDDEN__ libc_shared_globals* __libc_shared_globals() {
+libc_shared_globals* __libc_shared_globals() {
   return __loader_shared_globals();
 }

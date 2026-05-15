@@ -55,7 +55,7 @@
 // links in this file. The loader will initialize this variable before
 // relocating itself.
 #if defined(__i386__)
-__LIBC_HIDDEN__ void* __libc_sysinfo;
+void* __libc_sysinfo;
 #endif
 
 extern "C" int __cxa_atexit(void (*)(void *), void *, void *);
@@ -79,7 +79,7 @@ static void call_fini_array(void* arg) {
 }
 
 #if defined(__arm__) || defined(__i386__)  // Legacy architectures used REL...
-extern __LIBC_HIDDEN__ __attribute__((weak)) ElfW(Rel) __rel_iplt_start[], __rel_iplt_end[];
+extern __attribute__((weak)) ElfW(Rel) __rel_iplt_start[], __rel_iplt_end[];
 
 static void call_ifunc_resolvers() {
   for (ElfW(Rel)* r = __rel_iplt_start; r != __rel_iplt_end; ++r) {
@@ -89,7 +89,7 @@ static void call_ifunc_resolvers() {
   }
 }
 #else  // ...but modern architectures use RELA instead.
-extern __LIBC_HIDDEN__ __attribute__((weak)) ElfW(Rela) __rela_iplt_start[], __rela_iplt_end[];
+extern __attribute__((weak)) ElfW(Rela) __rela_iplt_start[], __rela_iplt_end[];
 
 static void call_ifunc_resolvers() {
   for (ElfW(Rela)* r = __rela_iplt_start; r != __rela_iplt_end; ++r) {
@@ -238,7 +238,7 @@ extern "C" void android_set_application_target_sdk_version(int target) {
 // This function is called in the dynamic linker before ifunc resolvers have run, so this file is
 // compiled with -ffreestanding to avoid implicit string.h function calls. (It shouldn't strictly
 // be necessary, though.)
-__LIBC_HIDDEN__ libc_shared_globals* __libc_shared_globals() {
+libc_shared_globals* __libc_shared_globals() {
   BIONIC_USED_BEFORE_LINKER_RELOCATES static libc_shared_globals globals;
   return &globals;
 }

@@ -75,7 +75,7 @@ struct memtag_dynamic_entries_t {
   bool memtag_stack;
 };
 
-__LIBC_HIDDEN__ extern WriteProtected<libc_globals> __libc_globals;
+extern WriteProtected<libc_globals> __libc_globals;
 // These cannot be in __libc_globals, because we cannot access the
 // WriteProtected in a thread-safe way.
 // See b/328256432.
@@ -83,7 +83,7 @@ __LIBC_HIDDEN__ extern WriteProtected<libc_globals> __libc_globals;
 // __libc_memtag_stack says whether stack MTE is enabled on the process, i.e.
 // whether the stack pages are mapped with PROT_MTE. This is always false if
 // MTE is disabled for the process (i.e. libc_globals.memtag is false).
-__LIBC_HIDDEN__ extern _Atomic(bool) __libc_memtag_stack;
+extern _Atomic(bool) __libc_memtag_stack;
 // __libc_memtag_stack_abi says whether the process contains any code that was
 // compiled with memtag-stack. This is true even if the process does not have
 // MTE enabled (e.g. because it was overridden using MEMTAG_OPTIONS, or because
@@ -92,7 +92,7 @@ __LIBC_HIDDEN__ extern _Atomic(bool) __libc_memtag_stack;
 // TLS_SLOT_STACK_MTE, because the codegen will emit an unconditional
 // (to keep the code branchless) write to it.
 // Protected by g_heap_creation_lock.
-__LIBC_HIDDEN__ extern bool __libc_memtag_stack_abi;
+extern bool __libc_memtag_stack_abi;
 
 struct abort_msg_t;
 struct crash_detail_page_t;
@@ -159,26 +159,26 @@ struct libc_shared_globals {
   crash_detail_page_t* crash_detail_page = nullptr;
 };
 
-__LIBC_HIDDEN__ libc_shared_globals* __libc_shared_globals();
+libc_shared_globals* __libc_shared_globals();
 
-__LIBC_HIDDEN__ void __libc_init_fdsan();
-__LIBC_HIDDEN__ void __libc_init_fdtrack();
-__LIBC_HIDDEN__ void __libc_init_profiling_handlers();
+void __libc_init_fdsan();
+void __libc_init_fdtrack();
+void __libc_init_profiling_handlers();
 
-__LIBC_HIDDEN__ void __libc_init_malloc(libc_globals* globals);
-__LIBC_HIDDEN__ void __libc_init_setjmp_cookie(libc_globals* globals);
-__LIBC_HIDDEN__ void __libc_init_vdso(libc_globals* globals);
+void __libc_init_malloc(libc_globals* globals);
+void __libc_init_setjmp_cookie(libc_globals* globals);
+void __libc_init_vdso(libc_globals* globals);
 
 #if defined(__aarch64__)
-__LIBC_HIDDEN__ void __libc_init_mte(const memtag_dynamic_entries_t*, const void*, size_t, uintptr_t);
-__LIBC_HIDDEN__ void __libc_init_mte_stack(void*);
-__LIBC_HIDDEN__ bool __libc_mte_enabled();
+void __libc_init_mte(const memtag_dynamic_entries_t*, const void*, size_t, uintptr_t);
+void __libc_init_mte_stack(void*);
+bool __libc_mte_enabled();
 #else
 static inline bool __libc_mte_enabled() { return false; }
 #endif
 
 #if defined(__i386__)
-__LIBC_HIDDEN__ extern void* __libc_sysinfo;
-extern "C" __LIBC_HIDDEN__ void __libc_int0x80();
-__LIBC_HIDDEN__ void __libc_init_sysinfo();
+extern void* __libc_sysinfo;
+extern "C" void __libc_int0x80();
+void __libc_init_sysinfo();
 #endif

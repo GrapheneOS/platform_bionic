@@ -207,7 +207,7 @@ static inline __attribute__((no_sanitize("memtag"))) void untag_memory(void* fro
 static constexpr size_t kUntagLimit = 128 * 1024 * 1024;
 #endif  // __aarch64__
 
-extern "C" __LIBC_HIDDEN__ __attribute__((no_sanitize("memtag"))) void memtag_handle_longjmp(
+extern "C" __attribute__((no_sanitize("memtag"))) void memtag_handle_longjmp(
     void* sp_dst __unused, void* sp_src __unused) {
   // A usual longjmp looks like this, where sp_dst was the LR in the call to setlongjmp (i.e.
   // the SP of the frame calling setlongjmp).

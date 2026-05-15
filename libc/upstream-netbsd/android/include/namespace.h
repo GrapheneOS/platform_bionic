@@ -16,5 +16,5 @@
 
 #pragma once
 
-__LIBC_HIDDEN__ int __res_enable_mt(void);
-__LIBC_HIDDEN__ int __res_disable_mt(void);
+int __res_enable_mt(void);
+int __res_disable_mt(void);

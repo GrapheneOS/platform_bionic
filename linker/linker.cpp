@@ -1132,6 +1132,9 @@ static bool load_library(android_namespace_t* ns,
              "load_library(ns=%s, task=%s): Already loaded under different name/path \"%s\" - "
              "will return existing soinfo",
              ns->get_name(), name, si->get_realpath());
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+      si->add_alias_soname(name);
+#endif
       task->set_soinfo(si);
       return true;
     }
@@ -1176,6 +1179,9 @@ static bool load_library(android_namespace_t* ns,
 
   soinfo* si = soinfo_alloc(ns, realpath.c_str(), &file_stat, file_offset, rtld_flags);
 
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  si->add_alias_soname(name);
+#endif
   task->set_soinfo(si);
 
   // Read the ELF header and some of the segments.
@@ -2578,9 +2584,12 @@ bool VersionTracker::init_verneed(const soinfo* si_from) {
     }
 
     const char* target_soname = si_from->get_string(verneed->vn_file);
-    // find it in dependencies
     soinfo* target_si = si_from->get_children().find_if(
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+        [&](const soinfo* si) { return si->has_alias_soname(target_soname); });
+#else
         [&](const soinfo* si) { return strcmp(si->get_soname(), target_soname) == 0; });
+#endif
 
     if (target_si == nullptr) {
       DL_ERR("cannot find \"%s\" from verneed[%zd] in DT_NEEDED list for \"%s\"",

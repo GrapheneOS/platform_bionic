@@ -624,6 +624,22 @@ const char* soinfo::get_soname() const {
 #endif
 }
 
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+bool soinfo::has_alias_soname(const char* name) const {
+  if (strcmp(get_soname(), name) == 0) return true;
+  for (const auto& alias : alias_sonames_) {
+    if (alias == name) return true;
+  }
+  return false;
+}
+
+void soinfo::add_alias_soname(const char* name) {
+  if (!has_alias_soname(name)) {
+    alias_sonames_.push_back(name);
+  }
+}
+#endif
+
 // Returned by get_children()/get_parents() if an app has inserted invalid soinfo entries.
 static soinfo_list_t g_empty_list;
 

@@ -1611,7 +1611,7 @@ android_gethostbyaddrfornetcontext(const void *addr, socklen_t len, int af,
 	return android_gethostbyaddrfornetcontext_proxy(addr, len, af, netcontext);
 }
 
-struct hostent*
+__LIBC_HIDDEN__ struct hostent*
 android_gethostbyaddrfornetcontext_proxy(const void* addr, socklen_t len, int af,
                                   const struct android_net_context *netcontext)
 {

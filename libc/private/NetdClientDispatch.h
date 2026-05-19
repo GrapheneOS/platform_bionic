@@ -32,6 +32,6 @@ struct NetdClientDispatch {
     int (*dnsOpenProxy)();
 };
 
-extern struct NetdClientDispatch __netdClientDispatch;
+extern __LIBC_HIDDEN__ struct NetdClientDispatch __netdClientDispatch;
 
 __END_DECLS

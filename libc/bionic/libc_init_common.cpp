@@ -55,9 +55,9 @@ extern "C" int __system_properties_init(void);
 extern "C" void scudo_malloc_set_zero_contents(int);
 extern "C" void scudo_malloc_set_pattern_fill_contents(int);
 
-constinit WriteProtected<libc_globals> __libc_globals;
-constinit _Atomic(bool) __libc_memtag_stack;
-constinit bool __libc_memtag_stack_abi;
+__LIBC_HIDDEN__ constinit WriteProtected<libc_globals> __libc_globals;
+__LIBC_HIDDEN__ constinit _Atomic(bool) __libc_memtag_stack;
+__LIBC_HIDDEN__ constinit bool __libc_memtag_stack_abi;
 
 #if defined(__i386__) || defined(__x86_64__)
 // Default sizes based on the old hard-coded values for Atom/Silvermont (x86) and Core 2 (x86-64)...

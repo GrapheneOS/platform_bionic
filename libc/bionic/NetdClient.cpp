@@ -67,7 +67,7 @@ static void netdClientInitImpl() {
 
 static pthread_once_t netdClientInitOnce = PTHREAD_ONCE_INIT;
 
-extern "C" void netdClientInit() {
+extern "C" __LIBC_HIDDEN__ void netdClientInit() {
     if (pthread_once(&netdClientInitOnce, netdClientInitImpl)) {
         async_safe_format_log(ANDROID_LOG_ERROR, "netdClient", "Failed to initialize libnetd_client");
     }

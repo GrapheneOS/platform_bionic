@@ -45,6 +45,10 @@ extern const char* __progname;
 #define explicit_bzero(p, s) memset_explicit(p, 0, s)
 #endif
 
+#if defined(ANDROID_HOST_MUSL)
+#define __LIBC_HIDDEN__ __attribute__((visibility("hidden")))
+#endif
+
 // Only OpenBSD has this at the moment, and we're more likely to just say
 // "malloc is always calloc", so we don't expose this as libc API.
-void* recallocarray(void*, size_t, size_t, size_t);
+__LIBC_HIDDEN__ void* recallocarray(void*, size_t, size_t, size_t);

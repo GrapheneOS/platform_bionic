@@ -59,7 +59,7 @@ static constexpr int kTracedPerfSignalValue = 1;
 static void HandleProfilingSignal(int, siginfo_t*, void*);
 
 // Called during dynamic libc preinit.
-void __libc_init_profiling_handlers() {
+__LIBC_HIDDEN__ void __libc_init_profiling_handlers() {
   struct sigaction action = {};
   action.sa_flags = SA_SIGINFO | SA_RESTART;
   action.sa_sigaction = HandleProfilingSignal;

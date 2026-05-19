@@ -193,9 +193,7 @@ int sigismember64(const sigset64_t* set, int sig) {
   return SigIsMember(set, sig);
 }
 
-// TODO: remove this when we drop ilp32 support.
-__attribute__((__flatten__))
-sighandler_t _signal(int sig, sighandler_t handler, int flags) {
+__LIBC_HIDDEN__ sighandler_t _signal(int sig, sighandler_t handler, int flags) {
   struct sigaction64 sa = { .sa_handler = handler, .sa_flags = flags };
   return (sigaction64(sig, &sa, &sa) == -1) ? SIG_ERR : sa.sa_handler;
 }
@@ -203,12 +201,6 @@ sighandler_t _signal(int sig, sighandler_t handler, int flags) {
 sighandler_t signal(int sig, sighandler_t handler) {
   return _signal(sig, handler, SA_RESTART);
 }
-
-#if !defined(__LP64__)
-extern "C" sighandler_t sysv_signal(int signum, sighandler_t handler) {
-  return _signal(signum, handler, SA_RESETHAND);
-}
-#endif
 
 int sigpause(int sig) {
   sigset64_t set = {};

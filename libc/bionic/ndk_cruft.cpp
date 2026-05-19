@@ -263,6 +263,12 @@ void bzero(void* dst, size_t n) {
   memset(dst, 0, n);
 }
 
+// sysv_signal() was never in POSIX.
+extern "C++" sighandler_t _signal(int signum, sighandler_t handler, int flags);
+sighandler_t sysv_signal(int signum, sighandler_t handler) {
+  return _signal(signum, handler, SA_RESETHAND);
+}
+
 // This is a system call that was never in POSIX. Use readdir(3) instead.
 int __getdents64(unsigned int, dirent*, unsigned int);
 int getdents(unsigned int fd, dirent* dirp, unsigned int count) {

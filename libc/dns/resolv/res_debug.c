@@ -128,7 +128,7 @@ __RCSID("$NetBSD: res_debug.c,v 1.13 2012/06/25 22:32:45 abs Exp $");
 
 extern const char * const _res_sectioncodes[];
 
-const char* const _res_opcodes[] = {
+__LIBC_HIDDEN__ const char* const _res_opcodes[] = {
   "QUERY",
   "IQUERY",
   "CQUERYM",

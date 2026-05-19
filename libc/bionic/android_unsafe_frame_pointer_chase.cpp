@@ -34,12 +34,12 @@
 #include "pthread_internal.h"
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
-extern "C" uintptr_t __get_thread_stack_top() {
+extern "C" __LIBC_HIDDEN__ uintptr_t __get_thread_stack_top() {
   return __get_thread()->stack_top;
 }
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
-extern "C" uintptr_t __get_thread_stack_bottom() {
+extern "C" __LIBC_HIDDEN__ uintptr_t __get_thread_stack_bottom() {
   return __get_thread()->stack_bottom;
 }
 

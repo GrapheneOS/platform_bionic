@@ -200,26 +200,26 @@ struct ThreadMapping {
   char* libgen_buffers;
 };
 
-void __init_tcb(bionic_tcb* tcb, pthread_internal_t* thread);
-void __init_tcb_stack_guard(bionic_tcb* tcb);
-void __init_tcb_dtv(bionic_tcb* tcb);
-void __init_bionic_tls_ptrs(bionic_tcb* tcb, bionic_tls* tls);
-void __init_libgen_buffers_ptr(bionic_tls* tls, libgen_buffers* lb);
-bionic_tls* __allocate_temp_bionic_tls();
-void __free_temp_bionic_tls(bionic_tls* tls);
-void __init_additional_stacks(pthread_internal_t*);
-int __init_thread(pthread_internal_t* thread);
-ThreadMapping __allocate_thread_mapping(size_t stack_size, size_t stack_guard_size);
-void __set_stack_and_tls_vma_name(bool is_main_thread);
+__LIBC_HIDDEN__ void __init_tcb(bionic_tcb* tcb, pthread_internal_t* thread);
+__LIBC_HIDDEN__ void __init_tcb_stack_guard(bionic_tcb* tcb);
+__LIBC_HIDDEN__ void __init_tcb_dtv(bionic_tcb* tcb);
+__LIBC_HIDDEN__ void __init_bionic_tls_ptrs(bionic_tcb* tcb, bionic_tls* tls);
+__LIBC_HIDDEN__ void __init_libgen_buffers_ptr(bionic_tls* tls, libgen_buffers* lb);
+__LIBC_HIDDEN__ bionic_tls* __allocate_temp_bionic_tls();
+__LIBC_HIDDEN__ void __free_temp_bionic_tls(bionic_tls* tls);
+__LIBC_HIDDEN__ void __init_additional_stacks(pthread_internal_t*);
+__LIBC_HIDDEN__ int __init_thread(pthread_internal_t* thread);
+__LIBC_HIDDEN__ ThreadMapping __allocate_thread_mapping(size_t stack_size, size_t stack_guard_size);
+__LIBC_HIDDEN__ void __set_stack_and_tls_vma_name(bool is_main_thread);
 
-pthread_t __pthread_internal_add(pthread_internal_t* thread);
-pthread_internal_t* __pthread_internal_find(pthread_t pthread_id, const char* caller);
-pid_t __pthread_internal_gettid(pthread_t pthread_id, const char* caller);
-void __pthread_internal_remove(pthread_internal_t* thread);
-void __pthread_internal_remove_and_free(pthread_internal_t* thread);
-void __find_main_stack_limits(uintptr_t* low, uintptr_t* high);
+__LIBC_HIDDEN__ pthread_t __pthread_internal_add(pthread_internal_t* thread);
+__LIBC_HIDDEN__ pthread_internal_t* __pthread_internal_find(pthread_t pthread_id, const char* caller);
+__LIBC_HIDDEN__ pid_t __pthread_internal_gettid(pthread_t pthread_id, const char* caller);
+__LIBC_HIDDEN__ void __pthread_internal_remove(pthread_internal_t* thread);
+__LIBC_HIDDEN__ void __pthread_internal_remove_and_free(pthread_internal_t* thread);
+__LIBC_HIDDEN__ void __find_main_stack_limits(uintptr_t* low, uintptr_t* high);
 #if defined(__aarch64__)
-void* __allocate_stack_mte_ringbuffer(size_t n, pthread_internal_t* thread);
+__LIBC_HIDDEN__ void* __allocate_stack_mte_ringbuffer(size_t n, pthread_internal_t* thread);
 #endif
 
 static inline __always_inline bionic_tcb* __get_bionic_tcb() {
@@ -244,7 +244,7 @@ static inline void __set_tcb_dtv(bionic_tcb* tcb, TlsDtv* val) {
   tcb->tls_slot(TLS_SLOT_DTV) = &val->generation;
 }
 
-void pthread_key_clean_all(void);
+__LIBC_HIDDEN__ void pthread_key_clean_all(void);
 
 // Address space is precious on LP32, so use the minimum unit: one page.
 // On LP64, we could use more but there's no obvious advantage to doing
@@ -274,13 +274,13 @@ void pthread_key_clean_all(void);
 #define SIGNAL_STACK_SIZE (SIGNAL_STACK_SIZE_WITHOUT_GUARD + PTHREAD_GUARD_SIZE)
 
 // Needed by fork.
-void __bionic_atfork_run_prepare();
-void __bionic_atfork_run_child();
-void __bionic_atfork_run_parent();
+__LIBC_HIDDEN__ extern void __bionic_atfork_run_prepare();
+__LIBC_HIDDEN__ extern void __bionic_atfork_run_child();
+__LIBC_HIDDEN__ extern void __bionic_atfork_run_parent();
 
 // Re-map all threads and successively launched threads with PROT_MTE. Returns 'true' if remapping
 // took place, 'false' on error or if the stacks were already remapped in the past.
-bool __pthread_internal_remap_stack_with_mte();
+__LIBC_HIDDEN__ bool __pthread_internal_remap_stack_with_mte();
 
 extern "C" bool android_run_on_all_threads(bool (*func)(void*), void* arg);
 

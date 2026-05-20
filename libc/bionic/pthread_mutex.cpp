@@ -802,12 +802,9 @@ static inline __always_inline bool IsMutexDestroyed(uint16_t mutex_state) {
 
 // Inlining this function in pthread_mutex_lock() adds the cost of stack frame instructions on
 // ARM64. So make it noinline.
-static int __attribute__((noinline)) HandleUsingDestroyedMutex(pthread_mutex_t* mutex,
-                                                               const char* function_name) {
-    if (android_get_application_target_sdk_version() >= 28) {
-        __fortify_fatal("%s called on a destroyed mutex (%p)", function_name, mutex);
-    }
-    return EBUSY;
+__attribute__((noinline))
+static __noreturn void AbortOnDestroyedMutex(pthread_mutex_t* mutex, const char* function_name) {
+    __fortify_fatal("%s called on a destroyed mutex (%p)", function_name, mutex);
 }
 
 int pthread_mutex_lock(pthread_mutex_t* mutex_interface) {
@@ -839,7 +836,7 @@ int pthread_mutex_lock(pthread_mutex_t* mutex_interface) {
         return PIMutexTimedLock(mutex->ToPIMutex(), false, nullptr);
     }
     if (__predict_false(IsMutexDestroyed(old_state))) {
-        return HandleUsingDestroyedMutex(mutex_interface, __FUNCTION__);
+        AbortOnDestroyedMutex(mutex_interface, __FUNCTION__);
     }
     return NonPI::MutexLockWithTimeout(mutex, false, nullptr);
 }
@@ -868,7 +865,7 @@ int pthread_mutex_unlock(pthread_mutex_t* mutex_interface) {
         return PIMutexUnlock(mutex->ToPIMutex());
     }
     if (__predict_false(IsMutexDestroyed(old_state))) {
-        return HandleUsingDestroyedMutex(mutex_interface, __FUNCTION__);
+        AbortOnDestroyedMutex(mutex_interface, __FUNCTION__);
     }
 
     // Do we already own this recursive or error-check mutex?
@@ -917,7 +914,7 @@ int pthread_mutex_trylock(pthread_mutex_t* mutex_interface) {
         return PIMutexTryLock(mutex->ToPIMutex());
     }
     if (__predict_false(IsMutexDestroyed(old_state))) {
-        return HandleUsingDestroyedMutex(mutex_interface, __FUNCTION__);
+        AbortOnDestroyedMutex(mutex_interface, __FUNCTION__);
     }
 
     // Do we already own this recursive or error-check mutex?
@@ -982,7 +979,7 @@ static int __pthread_mutex_timedlock(pthread_mutex_t* mutex_interface, bool use_
         return PIMutexTimedLock(mutex->ToPIMutex(), use_realtime_clock, abs_timeout);
     }
     if (__predict_false(IsMutexDestroyed(old_state))) {
-        return HandleUsingDestroyedMutex(mutex_interface, function);
+        AbortOnDestroyedMutex(mutex_interface, function);
     }
     return NonPI::MutexLockWithTimeout(mutex, use_realtime_clock, abs_timeout);
 }
@@ -1006,8 +1003,8 @@ int pthread_mutex_clocklock(pthread_mutex_t* mutex_interface, clockid_t clock,
     default: {
       pthread_mutex_internal_t* mutex = __get_internal_mutex(mutex_interface);
       uint16_t old_state = atomic_load_explicit(&mutex->state, memory_order_relaxed);
-      if (IsMutexDestroyed(old_state)) {
-        return HandleUsingDestroyedMutex(mutex_interface, __FUNCTION__);
+      if (__predict_false(IsMutexDestroyed(old_state))) {
+        AbortOnDestroyedMutex(mutex_interface, __FUNCTION__);
       }
       return EINVAL;
     }
@@ -1018,7 +1015,7 @@ int pthread_mutex_destroy(pthread_mutex_t* mutex_interface) {
     pthread_mutex_internal_t* mutex = __get_internal_mutex(mutex_interface);
     uint16_t old_state = atomic_load_explicit(&mutex->state, memory_order_relaxed);
     if (__predict_false(IsMutexDestroyed(old_state))) {
-        return HandleUsingDestroyedMutex(mutex_interface, __FUNCTION__);
+        AbortOnDestroyedMutex(mutex_interface, __FUNCTION__);
     }
     if (old_state == PI_MUTEX_STATE) {
         int result = PIMutexDestroy(mutex->ToPIMutex());

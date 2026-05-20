@@ -74,6 +74,8 @@ class SystemProperties {
  private:
   uint32_t ReadMutablePropertyValue(const prop_info* pi, char* value);
 
+  const prop_info* GetOverridePropInfo(const prop_info* pi);
+
   // We don't want to use new or malloc in properties (b/31659220), and we don't want to waste a
   // full page by using mmap(), so we set aside enough space to create any context of the three
   // contexts.

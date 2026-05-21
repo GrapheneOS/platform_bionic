@@ -2901,6 +2901,7 @@ cc_library_host_static {
         },
     },
     stl: "none",
+    has_no_aidl_srcs: true,
 }
 
 cc_library_host_static {
@@ -2925,6 +2926,7 @@ cc_library_host_static {
         },
     },
     stl: "none",
+    has_no_aidl_srcs: true,
 }
 
 // Export kernel uapi headers to be used in the musl sysroot.

@@ -452,12 +452,12 @@ bool SystemProperties::Wait(const prop_info* pi, uint32_t old_serial, uint32_t* 
   atomic_uint_least32_t* serial_ptr;
   if (pi == nullptr) {
     if (!initialized_) {
-      return -1;
+      return false;
     }
 
     prop_area* serial_pa = contexts_->GetSerialPropArea();
     if (serial_pa == nullptr) {
-      return -1;
+      return false;
     }
 
     serial_ptr = serial_pa->serial();

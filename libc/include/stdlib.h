@@ -37,6 +37,15 @@
 #include <stddef.h>
 #include <xlocale.h>
 
+#if !defined(__cplusplus) && __STDC_VERSION__ >= 202311L
+// C23 has call_once() in <stdlib.h> as well as <threads.h>,
+// but that conflicts with C++'s std::call_once() in <mutex>.
+// We don't make this available for earlier C versions
+// because that conflicts with code (such as mesa) that tries
+// to implement <threads.h> itself.
+#include <bits/call_once.h>
+#endif
+
 __BEGIN_DECLS
 
 #define EXIT_FAILURE 1
@@ -51,40 +60,139 @@ int atexit(void (* _Nonnull __fn)(void));
 int at_quick_exit(void (* _Nonnull __fn)(void));
 void quick_exit(int __status) __noreturn;
 
+/**
+ * [getenv(3)](https://man7.org/linux/man-pages/man3/getenv.3.html)
+ * returns a pointer to the value of the given environment variable.
+ *
+ * Returns a pointer to the value on success and returns a null
+ * pointer on failure.
+ *
+ * This function is not thread safe until API level 38.
+ * Before then, calls to getenv() may crash if made while a call to
+ * clearenv()/putenv()/setenv() is modifying the environment.
+ * Note that even if your code doesn't call getenv() directly,
+ * the operating system might: <time.h> functions check $TZ, for example,
+ * and various <stdlib.h> and <stdio.h> functions check $TMPDIR.
+ */
 char* _Nullable getenv(const char* _Nonnull __name);
+
+/**
+ * [putenv(3)](https://man7.org/linux/man-pages/man3/putenv.3.html)
+ * adds/updates an environment variable.
+ *
+ * Returns 0 on success and returns non-zero and sets `errno` on failure.
+ *
+ * This function is not thread safe until API level 38.
+ * Before then, calls to getenv() may crash if made while this function is modifying the environment.
+ * Note that even if your code doesn't call getenv() directly,
+ * the operating system might: <time.h> functions check $TZ, for example,
+ * and various <stdlib.h> and <stdio.h> functions check $TMPDIR.
+ *
+ * The given pointer is added directly to the environment,
+ * so the caller must ensure it is neither freed nor modified.
+ *
+ * To ensure that any value returned by getenv() is safe for use indefinitely,
+ * the implementation never frees assignment strings.
+ * This means that it is safe to pass a string literal.
+ * Despite the need to cast away `const`,
+ * passing a string literal to putenv() is probably the safest way to use it,
+ * because it ensures you can neither free nor modify the assignment;
+ * it's also cheap because it doesn't require any heap allocation.
+ * That said, this behavior is not guaranteed by POSIX,
+ * so portable code may prefer to always use heap-allocated assignment strings,
+ * or to let setenv() create them behind the scenes.
+ */
 int putenv(char* _Nonnull __assignment);
+
+/**
+ * [setenv(3)](https://man7.org/linux/man-pages/man3/setenv.3.html)
+ * adds/updates an environment variable.
+ *
+ * Returns 0 on success and returns non-zero and sets `errno` on failure.
+ * (If the environment variable already exists and `overwrite` is 0,
+ * the environment is left unchanged and this is considered success.)
+ *
+ * This function is not thread safe until API level 38.
+ * Before then, calls to getenv() may crash if made while this function is modifying the environment.
+ * Note that even if your code doesn't call getenv() directly,
+ * the operating system might: <time.h> functions check $TZ, for example,
+ * and various <stdlib.h> and <stdio.h> functions check $TMPDIR.
+ *
+ * This function leaks memory (by allocating a new "name=value" string),
+ * but this does mean that the caller's pointers only need be valid and
+ * immutable for the duration of the call to setenv().
+ * It also means that putenv() is more efficient if both name and value
+ * are constants: you can pass putenv() a string literal
+ * of the form "name=value" to avoid heap allocation.
+ */
 int setenv(const char* _Nonnull __name, const char* _Nonnull __value, int __overwrite);
+
+/**
+ * [unsetenv(3)](https://man7.org/linux/man-pages/man3/unsetenv.3.html)
+ * removes an environment variable.
+ *
+ * Returns 0 on success and returns non-zero and sets `errno` on failure.
+ *
+ * This function is not thread safe until API level 38.
+ * Before then, calls to getenv() may crash if made while this function is modifying the environment.
+ * Note that even if your code doesn't call getenv() directly,
+ * the operating system might: <time.h> functions check $TZ, for example,
+ * and various <stdlib.h> and <stdio.h> functions check $TMPDIR.
+ *
+ * This function leaks memory rather than free anything so that pointers
+ * already handed out by getenv() are not invalidated.
+ */
 int unsetenv(const char* _Nonnull __name);
+
+/**
+ * [clearenv(3)](https://man7.org/linux/man-pages/man3/unsetenv.3.html)
+ * removes all environment variables.
+ *
+ * Returns 0 on success and returns non-zero and sets `errno` on failure.
+ *
+ * This function is not thread safe until API level 38.
+ * Before then, calls to getenv() may crash if made while this function is modifying the environment.
+ * Note that even if your code doesn't call getenv() directly,
+ * the operating system might: <time.h> functions check $TZ, for example,
+ * and various <stdlib.h> and <stdio.h> functions check $TMPDIR.
+ *
+ * This function leaks memory rather than free anything so that pointers
+ * already handed out by getenv() are not invalidated.
+ */
 int clearenv(void);
 
 char* _Nullable mkdtemp(char* _Nonnull __template);
 char* _Nullable mktemp(char* _Nonnull __template) __attribute__((__deprecated__("mktemp is unsafe, use mkstemp or tmpfile instead")));
 
+int mkostemp64(char* _Nonnull __template, int __flags);
+int mkostemp(char* _Nonnull __template, int __flags);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int mkostemp64(char* _Nonnull __template, int __flags) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int mkostemp(char* _Nonnull __template, int __flags) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int mkostemps64(char* _Nonnull __template, int __suffix_length, int __flags) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int mkostemps(char* _Nonnull __template, int __suffix_length, int __flags) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int mkostemps64(char* _Nonnull __template, int __suffix_length, int __flags);
+int mkostemps(char* _Nonnull __template, int __suffix_length, int __flags);
 
 int mkstemp64(char* _Nonnull __template);
 int mkstemp(char* _Nonnull __template);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int mkstemps64(char* _Nonnull __template, int __flags) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-
+int mkstemps64(char* _Nonnull __template, int __flags);
 int mkstemps(char* _Nonnull __template, int __flags);
+
+/**
+* Deallocates memory on the heap and may check if the given size is correct.
+*
+* Available since API level 37.
+*/
+void free_sized(void* _Nullable __ptr, size_t __size) __INTRODUCED_IN(37);
+
+/**
+* Deallocates memory on the heap and may check if the given size and alignment are correct.
+*
+* Available since API level 37.
+*/
+void free_aligned_sized(void* _Nullable __ptr, size_t __alignment, size_t __size) __INTRODUCED_IN(37);
 
 int posix_memalign(void* _Nullable * _Nullable __memptr, size_t __alignment, size_t __size);
 
+#if __BIONIC_AVAILABILITY_GUARD(28)
 /**
  * [aligned_alloc(3)](https://man7.org/linux/man-pages/man3/aligned_alloc.3.html)
  * allocates the given number of bytes with the given alignment.
@@ -94,11 +202,8 @@ int posix_memalign(void* _Nullable * _Nullable __memptr, size_t __alignment, siz
  *
  * Available since API level 28.
  */
-
-#if __BIONIC_AVAILABILITY_GUARD(28)
 __nodiscard void* _Nullable aligned_alloc(size_t __alignment, size_t __size) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
-
+#endif
 
 __nodiscard char* _Nullable realpath(const char* _Nonnull __path, char* _Nullable __resolved);
 
@@ -137,6 +242,7 @@ __nodiscard void* _Nullable bsearch(const void* _Nonnull __key, const void* _Nul
  */
 void qsort(void* _Nullable __array, size_t __n, size_t __size, int (* _Nonnull __comparator)(const void* _Nullable __lhs, const void* _Nullable __rhs));
 
+#if __BIONIC_AVAILABILITY_GUARD(36)
 /**
  * [qsort_r(3)](https://man7.org/linux/man-pages/man3/qsort_r.3.html) sorts an
  * array of n elements each of the given size, using the given comparator,
@@ -148,9 +254,8 @@ void qsort(void* _Nullable __array, size_t __n, size_t __size, int (* _Nonnull _
  * Available since API level 36.
  * std::sort() is available at all API levels.
  */
-#if __BIONIC_AVAILABILITY_GUARD(36)
 void qsort_r(void* _Nullable __array, size_t __n, size_t __size, int (* _Nonnull __comparator)(const void* _Nullable __lhs, const void* _Nullable __rhs, void* _Nullable __context), void* _Nullable __context) __INTRODUCED_IN(36);
-#endif /* __BIONIC_AVAILABILITY_GUARD(36) */
+#endif
 
 uint32_t arc4random(void);
 uint32_t arc4random_uniform(uint32_t __upper_bound);
@@ -164,9 +269,7 @@ double drand48(void);
 double erand48(unsigned short __xsubi[_Nonnull 3]);
 long jrand48(unsigned short __xsubi[_Nonnull 3]);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-void lcong48(unsigned short __param[_Nonnull 7]) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+void lcong48(unsigned short __param[_Nonnull 7]);
 
 long lrand48(void);
 long mrand48(void);
@@ -185,7 +288,7 @@ int unlockpt(int __fd);
 
 #if __BIONIC_AVAILABILITY_GUARD(26)
 int getsubopt(char* _Nonnull * _Nonnull __option, char* _Nonnull const* _Nonnull __tokens, char* _Nullable * _Nonnull __value_ptr) __INTRODUCED_IN(26);
-#endif /* __BIONIC_AVAILABILITY_GUARD(26) */
+#endif
 
 typedef struct {
   int quot;
@@ -229,6 +332,7 @@ typedef struct {
  */
 lldiv_t lldiv(long long __numerator, long long __denominator) __attribute_const__;
 
+#if __BIONIC_AVAILABILITY_GUARD(29)
 /**
  * [getloadavg(3)](https://man7.org/linux/man-pages/man3/getloadavg.3.html) queries the
  * number of runnable processes averaged over time. The Linux kernel supports averages
@@ -236,9 +340,8 @@ lldiv_t lldiv(long long __numerator, long long __denominator) __attribute_const_
  *
  * Returns the number of samples written to `__averages` (at most 3), and returns -1 on failure.
  */
-#if __BIONIC_AVAILABILITY_GUARD(29)
 int getloadavg(double __averages[_Nonnull], int __n) __INTRODUCED_IN(29);
-#endif /* __BIONIC_AVAILABILITY_GUARD(29) */
+#endif
 
 
 /* BSD compatibility. */
@@ -247,7 +350,7 @@ void setprogname(const char* _Nonnull __name);
 
 #if __BIONIC_AVAILABILITY_GUARD(26)
 int mblen(const char* _Nullable __s, size_t __n) __INTRODUCED_IN(26);
-#endif /* __BIONIC_AVAILABILITY_GUARD(26) */
+#endif
 
 size_t mbstowcs(wchar_t* _Nullable __dst, const char* _Nullable __src, size_t __n);
 int mbtowc(wchar_t* _Nullable __wc_ptr, const char*  _Nullable __s, size_t __n);
@@ -255,8 +358,8 @@ int wctomb(char* _Nullable __dst, wchar_t __wc);
 
 size_t wcstombs(char* _Nullable __dst, const wchar_t* _Nullable __src, size_t __n);
 
-size_t __ctype_get_mb_cur_max(void);
-#define MB_CUR_MAX __ctype_get_mb_cur_max()
+/** Android is always UTF-8, so our MB_CUR_MAX is always 4. */
+#define MB_CUR_MAX 4u
 
 #if defined(__BIONIC_INCLUDE_FORTIFY_HEADERS)
 #include <bits/fortify/stdlib.h>
@@ -342,7 +445,7 @@ long strtol_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, i
 long long strtoll(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base);
 
 /** Equivalent to strtoll() on Android. */
-long long strtoll_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base, locale_t _Nonnull __l);
+long long strtoll_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base, locale_t _Nonnull __l) __RENAME(strtoll);
 
 /**
  * [strtoul(3)](https://man7.org/linux/man-pages/man3/strtoul.3.html) converts a
@@ -368,7 +471,7 @@ unsigned long strtoul_l(const char* _Nonnull __s, char* _Nullable * _Nullable __
 unsigned long long strtoull(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base);
 
 /** Equivalent to strtoull() on Android. */
-unsigned long long strtoull_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base, locale_t _Nonnull __l);
+unsigned long long strtoull_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, int __base, locale_t _Nonnull __l) __RENAME(strtoull);
 
 /**
  * [strtof(3)](https://man7.org/linux/man-pages/man3/strtof.3.html) converts a
@@ -380,6 +483,9 @@ unsigned long long strtoull_l(const char* _Nonnull __s, char* _Nullable * _Nulla
  */
 float strtof(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr);
 
+/** Equivalent to strtof() on Android. */
+float strtof_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l) __RENAME(strtof);
+
 /**
  * [strtod(3)](https://man7.org/linux/man-pages/man3/strtod.3.html) converts a
  * string to a double.
@@ -389,6 +495,9 @@ float strtof(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr);
  * errno is set to ERANGE if the result overflowed or underflowed.
  */
 double strtod(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr);
+
+/** Equivalent to strtod() on Android. */
+double strtod_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l) __RENAME(strtod);
 
 /**
  * [strtold(3)](https://man7.org/linux/man-pages/man3/strtold.3.html) converts a
@@ -401,19 +510,8 @@ double strtod(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr);
 long double strtold(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr);
 
 /** Equivalent to strtold() on Android. */
-long double strtold_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l);
-
-#if __ANDROID_API__ >= 26
-/** Equivalent to strtod() on Android. */
-double strtod_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l) __INTRODUCED_IN(26);
-/** Equivalent to strtof() on Android. */
-float strtof_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l) __INTRODUCED_IN(26);
-#else
-// Implemented as static inlines before 26.
-#endif
+long double strtold_l(const char* _Nonnull __s, char* _Nullable * _Nullable __end_ptr, locale_t _Nonnull __l) __RENAME(strtold);
 
 __END_DECLS
-
-#include <android/legacy_stdlib_inlines.h>
 
 #endif /* _STDLIB_H */

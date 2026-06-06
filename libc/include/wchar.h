@@ -50,7 +50,27 @@ wint_t fgetwc(FILE* _Nonnull __fp);
 wchar_t* _Nullable fgetws(wchar_t* _Nonnull __buf, int __size, FILE* _Nonnull __fp);
 wint_t fputwc(wchar_t __wc, FILE* _Nonnull __fp);
 int fputws(const wchar_t* _Nonnull __s, FILE* _Nonnull __fp);
+
+/**
+ * [fwide(3)](https://www.man7.org/linux/man-pages/man3/fwide.3.html)
+ * gets/sets the orientation of a stream.
+ *
+ * Use a positive value to set wide character orientation,
+ * a negative value to set byte orientation,
+ * or 0 to leave the orientation unset if it hasn't already been set.
+ *
+ * ISO C says that byte operations "shall not" be applied to a wide character
+ * stream and vice versa, but Android -- and other BSD-derived stdio
+ * implementations -- do not enforce this.
+ * On Android orientation is largely meaningless, and only tells you whether
+ * the first operation on the stream was a byte or a wide character operation.
+ *
+ * Returns a positive value for a wide stream,
+ * a negative value for a byte stream,
+ * or 0 if the orientation has not yet been set.
+ */
 int fwide(FILE* _Nonnull __fp, int __mode);
+
 wint_t getwc(FILE* _Nonnull __fp);
 wint_t getwchar(void);
 int mbsinit(const mbstate_t* _Nullable __ps);
@@ -74,10 +94,7 @@ wchar_t* _Nonnull wcpcpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src)
 wchar_t* _Nonnull wcpncpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 size_t wcrtomb(char* _Nullable __buf, wchar_t __wc, mbstate_t* _Nullable __ps);
 int wcscasecmp(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs);
-
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int wcscasecmp_l(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, locale_t _Nonnull __l) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int wcscasecmp_l(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, locale_t _Nonnull __l);
 
 wchar_t* _Nonnull wcscat(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src);
 wchar_t* _Nullable wcschr(const wchar_t * _Nonnull __s, wchar_t __wc);
@@ -88,14 +105,11 @@ size_t wcsftime(wchar_t* _Nonnull __buf, size_t __n, const wchar_t* _Nullable __
 
 #if __BIONIC_AVAILABILITY_GUARD(28)
 size_t wcsftime_l(wchar_t* _Nonnull __buf, size_t __n, const wchar_t* _Nullable __fmt, const struct tm* _Nonnull __tm, locale_t _Nonnull __l) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
+#endif
 
 size_t wcslen(const wchar_t* _Nonnull __s);
 int wcsncasecmp(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, size_t __n);
-
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int wcsncasecmp_l(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, size_t __n, locale_t _Nonnull __l) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int wcsncasecmp_l(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, size_t __n, locale_t _Nonnull __l);
 
 wchar_t* _Nonnull wcsncat(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 int wcsncmp(const wchar_t* _Nonnull __lhs, const wchar_t* _Nonnull __rhs, size_t __n);
@@ -125,8 +139,8 @@ wchar_t* _Nullable wmemchr(const wchar_t* _Nonnull __src, wchar_t __wc, size_t _
 int wmemcmp(const wchar_t* _Nullable __lhs, const wchar_t* _Nullable __rhs, size_t __n);
 wchar_t* _Nonnull wmemcpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 
-#if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(23)
-wchar_t* _Nonnull wmempcpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n) __INTRODUCED_IN(23);
+#if defined(__USE_GNU)
+wchar_t* _Nonnull wmempcpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 #endif
 
 wchar_t* _Nonnull wmemmove(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
@@ -150,10 +164,7 @@ size_t wcsxfrm_l(wchar_t* __BIONIC_COMPLICATED_NULLNESS __dst, const wchar_t* _N
 size_t wcslcat(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 size_t wcslcpy(wchar_t* _Nonnull __dst, const wchar_t* _Nonnull __src, size_t __n);
 
-
-#if __BIONIC_AVAILABILITY_GUARD(23)
-FILE* _Nullable open_wmemstream(wchar_t* _Nonnull * _Nonnull __ptr, size_t* _Nonnull  __size_ptr) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+FILE* _Nullable open_wmemstream(wchar_t* _Nonnull * _Nonnull __ptr, size_t* _Nonnull  __size_ptr);
 
 wchar_t* _Nullable wcsdup(const wchar_t* _Nonnull __s);
 size_t wcsnlen(const wchar_t* _Nonnull __s, size_t __n);

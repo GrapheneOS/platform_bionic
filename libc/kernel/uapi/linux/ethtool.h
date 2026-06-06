@@ -7,9 +7,9 @@
 #ifndef _UAPI_LINUX_ETHTOOL_H
 #define _UAPI_LINUX_ETHTOOL_H
 #include <linux/const.h>
+#include <linux/typelimits.h>
 #include <linux/types.h>
 #include <linux/if_ether.h>
-#include <limits.h>
 struct ethtool_cmd {
   __u32 cmd;
   __u32 supported;
@@ -197,6 +197,8 @@ enum ethtool_link_ext_state {
   ETHTOOL_LINK_EXT_STATE_POWER_BUDGET_EXCEEDED,
   ETHTOOL_LINK_EXT_STATE_OVERHEAT,
   ETHTOOL_LINK_EXT_STATE_MODULE,
+  ETHTOOL_LINK_EXT_STATE_OTP_SPEED_VIOLATION,
+  ETHTOOL_LINK_EXT_STATE_BMC_REQUEST_DOWN,
 };
 enum ethtool_link_ext_substate_autoneg {
   ETHTOOL_LINK_EXT_SUBSTATE_AN_NO_PARTNER_DETECTED = 1,
@@ -826,6 +828,10 @@ enum ethtool_link_mode_bit_indices {
   ETHTOOL_LINK_MODE_800000baseDR4_2_Full_BIT = 118,
   ETHTOOL_LINK_MODE_800000baseSR4_Full_BIT = 119,
   ETHTOOL_LINK_MODE_800000baseVR4_Full_BIT = 120,
+  ETHTOOL_LINK_MODE_1600000baseCR8_Full_BIT = 121,
+  ETHTOOL_LINK_MODE_1600000baseKR8_Full_BIT = 122,
+  ETHTOOL_LINK_MODE_1600000baseDR8_Full_BIT = 123,
+  ETHTOOL_LINK_MODE_1600000baseDR8_2_Full_BIT = 124,
   __ETHTOOL_LINK_MODE_MASK_NBITS
 };
 #define __ETHTOOL_LINK_MODE_LEGACY_MASK(base_name) (1UL << (ETHTOOL_LINK_MODE_ ##base_name ##_BIT))
@@ -903,10 +909,12 @@ enum ethtool_link_mode_bit_indices {
 #define SPEED_40000 40000
 #define SPEED_50000 50000
 #define SPEED_56000 56000
+#define SPEED_80000 80000
 #define SPEED_100000 100000
 #define SPEED_200000 200000
 #define SPEED_400000 400000
 #define SPEED_800000 800000
+#define SPEED_1600000 1600000
 #define SPEED_UNKNOWN - 1
 #define DUPLEX_HALF 0x00
 #define DUPLEX_FULL 0x01
@@ -1001,6 +1009,7 @@ enum {
 #define RXH_L4_B_0_1 (1 << 6)
 #define RXH_L4_B_2_3 (1 << 7)
 #define RXH_GTP_TEID (1 << 8)
+#define RXH_IP6_FL (1 << 9)
 #define RXH_DISCARD (1 << 31)
 #define RX_CLS_FLOW_DISC 0xffffffffffffffffULL
 #define RX_CLS_FLOW_WAKE 0xfffffffffffffffeULL

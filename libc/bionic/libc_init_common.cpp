@@ -97,7 +97,7 @@ static void __check_max_thread_id() {
   if (gettid() > 65535) {
     async_safe_fatal("32-bit pthread_mutex_t only supports pids <= 65535; "
                      "current pid %d; "
-                     "`echo 65535 > /proc/sys/kernel/pid_max` as root",
+                     "`echo 65535 | sudo tee /proc/sys/kernel/pid_max`",
                      gettid());
   }
 }
@@ -110,7 +110,7 @@ void __libc_init_scudo() {
   // this process.
   SetDefaultHeapTaggingLevel();
 
-// TODO(b/158870657) make this unconditional when all devices support SCUDO.
+// This remains conditional until all devices support Scudo. See b/158870657 for context.
 #if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
 #if defined(SCUDO_PATTERN_FILL_CONTENTS)
   scudo_malloc_set_pattern_fill_contents(1);
@@ -120,10 +120,10 @@ void __libc_init_scudo() {
 #endif
 }
 
+#if defined(__aarch64__)
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 __attribute__((no_sanitize("hwaddress", "memtag"))) void
 __libc_init_mte_late() {
-#if defined(__aarch64__)
   if (!__libc_shared_globals()->heap_tagging_upgrade_timer_sec) {
     return;
   }
@@ -162,8 +162,8 @@ __libc_init_mte_late() {
   async_safe_format_log(
       ANDROID_LOG_INFO, "libc", "Armed MTE downgrade timer for %" PRId64 " s",
       __libc_shared_globals()->heap_tagging_upgrade_timer_sec);
-#endif
 }
+#endif
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 void __libc_add_main_thread() {

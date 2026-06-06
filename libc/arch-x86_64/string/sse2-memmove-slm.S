@@ -93,9 +93,11 @@ name:		\
     PUSH (%rbx);    \
     CFI_PUSH (%rbx);
 #define RETURN_END	\
+    .cfi_remember_state; \
     POP (%rbx);     \
     CFI_POP (%rbx); \
-    ret
+    ret; \
+    .cfi_restore_state
 #define RETURN		RETURN_END;
 
 	.section .text.sse2,"ax",@progbits

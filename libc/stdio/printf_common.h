@@ -50,6 +50,8 @@
 
 #include <platform/bionic/macros.h>
 
+#include "private/bionic_fortify.h"
+
 #include "fvwrite.h"
 #include "gdtoa.h"
 #include "local.h"
@@ -92,8 +94,6 @@ __attribute__((__noinline__))
 static int __sbprintf(FILE* fp, const CHAR_TYPE* fmt, va_list ap) {
   FILE fake;
   struct __sfileext fakeext;
-  unsigned char buf[BUFSIZ];
-
   _FILEEXT_SETUP(&fake, &fakeext);
   /* copy the important variables */
   fake._flags = fp->_flags & ~__SNBF;
@@ -102,6 +102,7 @@ static int __sbprintf(FILE* fp, const CHAR_TYPE* fmt, va_list ap) {
   fake._write = fp->_write;
 
   /* set up the buffer */
+  unsigned char buf[BUFSIZ] __attribute__((__uninitialized__));
   fake._bf._base = fake._p = buf;
   fake._bf._size = fake._w = sizeof(buf);
   fake._lbfsize = 0; /* not actually used, but Just In Case */
@@ -121,6 +122,22 @@ static int __grow_type_table(unsigned char** typetable, int* tablesize);
 #define to_digit(c) ((c) - '0')
 #define is_digit(c) ((unsigned)to_digit(c) <= 9)
 #define to_char(n) ((CHAR_TYPE)((n) + '0'))
+
+/*
+ * MAXEXPDIG is the maximum number of decimal digits needed to store a
+ * floating point exponent in the largest supported format.  It should
+ * be ceil(log10(LDBL_MAX_10_EXP)) or, if hexadecimal floating point
+ * conversions are supported, ceil(log10(LDBL_MAX_EXP)).  But since it
+ * is presently never greater than 5 in practice, we fudge it.
+ */
+#define MAXEXPDIG 6
+#if LDBL_MAX_EXP > 999999
+#error "floating point buffers too small"
+#endif
+
+char* __hdtoa(double, const char*, int, int*, int*, char**);
+char* __hldtoa(long double, const char*, int, int*, int*, char**);
+char* __ldtoa(long double*, int, int, int*, int*, char**);
 
 template <typename CharT>
 static int exponent(CharT* p0, int exp, int fmtch) {

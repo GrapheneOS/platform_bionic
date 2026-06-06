@@ -45,6 +45,7 @@
 #include "linker_relocate.h"
 #include "linker_utils.h"
 #include "platform/bionic/mte.h"
+#include "private/bionic_arc4random.h"
 #include "private/bionic_globals.h"
 
 SymbolLookupList::SymbolLookupList(soinfo* si)
@@ -199,8 +200,8 @@ soinfo::soinfo(android_namespace_t* ns, const char* realpath, const struct stat*
     realpath_ = realpath;
   }
 
-  flags_ = FLAG_NEW_SOINFO;
-  version_ = SOINFO_VERSION;
+  flags_ = FLAG_SOINFO_HAS_VERSION;
+  version_ = 6; // See is_lp64_or_has_min_version().
 
   if (file_stat != nullptr) {
     this->st_dev_ = file_stat->st_dev;
@@ -623,8 +624,7 @@ const char* soinfo::get_soname() const {
 #endif
 }
 
-// This is a return on get_children()/get_parents() if
-// 'this->flags' does not have FLAG_NEW_SOINFO set.
+// Returned by get_children()/get_parents() if an app has inserted invalid soinfo entries.
 static soinfo_list_t g_empty_list;
 
 soinfo_list_t& soinfo::get_children() {
@@ -639,10 +639,9 @@ soinfo_list_t& soinfo::get_parents() {
   return is_lp64_or_has_min_version(0) ? parents_ : g_empty_list;
 }
 
-static std::vector<std::string> g_empty_runpath;
-
 const std::vector<std::string>& soinfo::get_dt_runpath() const {
-  return is_lp64_or_has_min_version(3) ? dt_runpath_ : g_empty_runpath;
+  static const std::vector<std::string> empty_runpath;
+  return is_lp64_or_has_min_version(3) ? dt_runpath_ : empty_runpath;
 }
 
 android_namespace_t* soinfo::get_primary_namespace() {
@@ -771,12 +770,11 @@ void soinfo::generate_handle() {
   // Make sure the handle is unique and does not collide
   // with special values which are RTLD_DEFAULT and RTLD_NEXT.
   do {
-    if (!is_first_stage_init()) {
+    if (__libc_arc4random_ready()) {
       arc4random_buf(&handle_, sizeof(handle_));
     } else {
-      // arc4random* is not available in init because /dev/urandom hasn't yet been
-      // created. So, when running with init, use the monotonically increasing
-      // numbers as handles
+      // Use monotonically increasing numbers as handles if we don't have
+      // entropy yet
       handle_ += 2;
     }
     // the least significant bit for the handle is always 1

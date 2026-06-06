@@ -76,6 +76,7 @@ __nodiscard void* _Nullable calloc(size_t __item_count, size_t __item_size) __ma
  */
 __nodiscard void* _Nullable realloc(void* _Nullable __ptr, size_t __byte_count) __BIONIC_ALLOC_SIZE(2);
 
+#if __ANDROID_API__ >= 29
 /**
  * [reallocarray(3)](https://man7.org/linux/man-pages/man3/reallocarray.3.html)
  * resizes allocated memory on the heap.
@@ -87,7 +88,6 @@ __nodiscard void* _Nullable realloc(void* _Nullable __ptr, size_t __byte_count) 
  * memory on success and returns a null pointer and sets `errno` on failure
  * (but see the notes for malloc()).
  */
-#if __ANDROID_API__ >= 29
 __nodiscard void* _Nullable reallocarray(void* _Nullable __ptr, size_t __item_count, size_t __item_size) __BIONIC_ALLOC_SIZE(2, 3) __INTRODUCED_IN(29);
 #elif defined(__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__)
 #include <errno.h>
@@ -203,13 +203,8 @@ struct mallinfo2 mallinfo2(void) __RENAME(mallinfo);
  *   <!-- more heaps -->
  * </malloc>
  * ```
- *
- * Available since API level 23.
  */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int malloc_info(int __must_be_zero, FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-
+int malloc_info(int __must_be_zero, FILE* _Nonnull __fp);
 
 /**
  * mallopt() option to set the decay time. Valid values are -1, 0 and 1.
@@ -237,6 +232,16 @@ int malloc_info(int __must_be_zero, FILE* _Nonnull __fp) __INTRODUCED_IN(23);
  * Available since API level 34.
  */
 #define M_PURGE_ALL (-104)
+/**
+ * mallopt() option to immediately purge all possible memory back to
+ * the kernel. This call will execute fast and might not release as
+ * much memory to the kernel as a normal purge call. This is meant to
+ * be used frequently but not block for a long period of time. The value
+ * is ignored.
+ *
+ * Available since API level 37.
+ */
+#define M_PURGE_FAST (-105)
 
 /**
  * mallopt() option to tune the allocator's choice of memory tags to
@@ -374,6 +379,7 @@ enum HeapTaggingLevel {
  */
 #define M_LOG_STATS (-205)
 
+#if __BIONIC_AVAILABILITY_GUARD(26)
 /**
  * [mallopt(3)](https://man7.org/linux/man-pages/man3/mallopt.3.html) modifies
  * heap behavior. Values of `__option` are the `M_` constants from this header.
@@ -382,11 +388,10 @@ enum HeapTaggingLevel {
  *
  * Available since API level 26.
  */
-#if __BIONIC_AVAILABILITY_GUARD(26)
 int mallopt(int __option, int __value) __INTRODUCED_IN(26);
-#endif /* __BIONIC_AVAILABILITY_GUARD(26) */
+#endif
 
-
+#if __BIONIC_AVAILABILITY_GUARD(28)
 /**
  * [__malloc_hook(3)](https://man7.org/linux/man-pages/man3/__malloc_hook.3.html)
  * is called to implement malloc(). By default this points to the system's
@@ -396,10 +401,10 @@ int mallopt(int __option, int __value) __INTRODUCED_IN(26);
  *
  * See also: [extra documentation](https://android.googlesource.com/platform/bionic/+/main/libc/malloc_hooks/README.md)
  */
-#if __BIONIC_AVAILABILITY_GUARD(28)
 extern void* _Nonnull (*volatile _Nonnull __malloc_hook)(size_t __byte_count, const void* _Nonnull __caller) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
+#endif
 
+#if __BIONIC_AVAILABILITY_GUARD(28)
 /**
  * [__realloc_hook(3)](https://man7.org/linux/man-pages/man3/__realloc_hook.3.html)
  * is called to implement realloc(). By default this points to the system's
@@ -409,10 +414,10 @@ extern void* _Nonnull (*volatile _Nonnull __malloc_hook)(size_t __byte_count, co
  *
  * See also: [extra documentation](https://android.googlesource.com/platform/bionic/+/main/libc/malloc_hooks/README.md)
  */
-#if __BIONIC_AVAILABILITY_GUARD(28)
 extern void* _Nonnull (*volatile _Nonnull __realloc_hook)(void* _Nullable __ptr, size_t __byte_count, const void* _Nonnull __caller) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
+#endif
 
+#if __BIONIC_AVAILABILITY_GUARD(28)
 /**
  * [__free_hook(3)](https://man7.org/linux/man-pages/man3/__free_hook.3.html)
  * is called to implement free(). By default this points to the system's
@@ -422,10 +427,10 @@ extern void* _Nonnull (*volatile _Nonnull __realloc_hook)(void* _Nullable __ptr,
  *
  * See also: [extra documentation](https://android.googlesource.com/platform/bionic/+/main/libc/malloc_hooks/README.md)
  */
-#if __BIONIC_AVAILABILITY_GUARD(28)
 extern void (*volatile _Nonnull __free_hook)(void* _Nullable __ptr, const void* _Nonnull __caller) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
+#endif
 
+#if __BIONIC_AVAILABILITY_GUARD(28)
 /**
  * [__memalign_hook(3)](https://man7.org/linux/man-pages/man3/__memalign_hook.3.html)
  * is called to implement memalign(). By default this points to the system's
@@ -435,8 +440,7 @@ extern void (*volatile _Nonnull __free_hook)(void* _Nullable __ptr, const void* 
  *
  * See also: [extra documentation](https://android.googlesource.com/platform/bionic/+/main/libc/malloc_hooks/README.md)
  */
-#if __BIONIC_AVAILABILITY_GUARD(28)
 extern void* _Nonnull (*volatile _Nonnull __memalign_hook)(size_t __alignment, size_t __byte_count, const void* _Nonnull __caller) __INTRODUCED_IN(28);
-#endif /* __BIONIC_AVAILABILITY_GUARD(28) */
+#endif
 
 __END_DECLS

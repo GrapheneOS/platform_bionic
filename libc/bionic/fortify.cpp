@@ -278,6 +278,8 @@ extern "C" void __strcat_chk_fail(size_t dst_buf_size) {
   __fortify_fatal("strcat: prevented write past end of %zu-byte buffer", dst_buf_size);
 }
 
+// arm64 and x86_64 have a psimd version of this.
+#if defined(__arm__) || defined(__i386__) || defined(__riscv)
 char* __strchr_chk(const char* p, int ch, size_t s_len) {
   for (;; ++p, s_len--) {
     if (__predict_false(s_len == 0)) {
@@ -291,6 +293,7 @@ char* __strchr_chk(const char* p, int ch, size_t s_len) {
     }
   }
 }
+#endif
 
 // strcpy is performance-critical enough that we have assembler __strcpy_chk implementations.
 // This function is used to give better diagnostics than we can easily do from assembler.
@@ -383,6 +386,8 @@ char* __strncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_
   return dst;
 }
 
+// arm64 and x86_64 have a psimd version of this.
+#if defined(__arm__) || defined(__i386__) || defined(__riscv)
 char* __strrchr_chk(const char* p, int ch, size_t s_len) {
   for (const char* save = nullptr;; ++p, s_len--) {
     if (s_len == 0) {
@@ -396,6 +401,7 @@ char* __strrchr_chk(const char* p, int ch, size_t s_len) {
     }
   }
 }
+#endif
 
 mode_t __umask_chk(mode_t mode) {
   if (__predict_false((mode & 0777) != mode)) {

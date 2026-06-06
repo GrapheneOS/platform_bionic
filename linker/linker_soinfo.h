@@ -37,10 +37,13 @@
 
 #include "async_safe/CHECK.h"
 #include "linker_namespaces.h"
+#include "linker_note_gnu_property.h"
 #include "linker_tls.h"
 #include "private/bionic_elf_tls.h"
 #include "private/bionic_globals.h"
 
+// In theory these are all private and can be renumbered at will.
+// In practice, see the is_lp64_or_has_min_version() comment.
 #define FLAG_LINKED           0x00000001
 #define FLAG_EXE              0x00000004 // The main executable
 #define FLAG_LINKER           0x00000010 // The linker itself
@@ -58,19 +61,9 @@
                                          // when load group is crossing
                                          // namespace boundary twice and second
                                          // local group depends on the same libraries.
-#define FLAG_RESERVED         0x00000200 // This flag was set when there is at least one
-                                         // outstanding thread_local dtor
-                                         // registered with this soinfo. In such
-                                         // a case the actual unload is
-                                         // postponed until the last thread_local
-                                         // destructor associated with this
-                                         // soinfo is executed and this flag is
-                                         // unset.
 #define FLAG_PRELINKED        0x00000400 // prelink_image has successfully processed this soinfo
 #define FLAG_GLOBALS_TAGGED   0x00000800 // globals have been tagged by MTE.
-#define FLAG_NEW_SOINFO       0x40000000 // new soinfo format
-
-#define SOINFO_VERSION 6
+#define FLAG_SOINFO_HAS_VERSION 0x40000000
 
 ElfW(Addr) call_ifunc_resolver(ElfW(Addr) resolver_addr);
 
@@ -163,6 +156,11 @@ struct soinfo {
   const ElfW(Phdr)* phdr;
   size_t phnum;
 #if !defined(__LP64__)
+  // These fields, unused0 ... unused5 can probably be removed,
+  // though see the is_lp64_or_has_min_version() comment,
+  // and consider removing these _after_ removing is_lp64_or_has_min_version().
+  // The fact that these are all in the "unversioned" part of the struct
+  // makes their removal more likely to cause trouble.
   ElfW(Addr) unused0; // DO NOT USE, maintained for compatibility.
 #endif
   ElfW(Addr) base;
@@ -238,7 +236,7 @@ struct soinfo {
   ElfW(Addr) load_bias;
 
 #if !defined(__LP64__)
-  bool has_text_relocations;
+  bool unused5; // DO NOT USE, maintained for compatibility
 #endif
   bool has_DT_SYMBOLIC;
 
@@ -254,6 +252,9 @@ struct soinfo {
   bool link_image(const SymbolLookupList& lookup_list, soinfo* local_group_root,
                   const android_dlextinfo* extinfo, size_t* relro_fd_offset);
   bool protect_relro();
+  bool protect_16kib_app_compat_code();
+  bool protect_16kib_app_compat_rwx_mode();
+  bool unprotect_16kib_app_compat_code();
 
   void tag_globals(bool deterministic_memtag_globals);
   ElfW(Addr) apply_memtag_if_mte_globals(ElfW(Addr) sym_addr) const;
@@ -290,11 +291,20 @@ struct soinfo {
   bool can_unload() const;
   bool is_gnu_hash() const;
 
+  // Historically we had a lot of trouble with apps inserting their own soinfo structs into our
+  // data structures. To protect against this, we'd bump the version_ field every time we made
+  // an incompatible change. Anything that accesses "new" parts of soinfo calls this function first
+  // to see if it's one we created (or an app that's at least trying to be compatible). For LP64,
+  // though, we short-circuit this and just assume apps are well behaved. Because apps are now
+  // required to support LP64, we've stopped updating the version_ field.
   inline bool is_lp64_or_has_min_version(uint32_t min_version __unused) const {
 #if defined(__LP64__)
     return true;
 #else
-    return (flags_ & FLAG_NEW_SOINFO) != 0 && version_ >= min_version;
+    // Given that LP64 hasn't been preserving backwards compatibility for years,
+    // we assume that ILP32 has moved on too.
+    CHECK((flags_ & FLAG_SOINFO_HAS_VERSION) != 0 && version_ >= min_version);
+    return true;
 #endif
   }
 
@@ -406,11 +416,21 @@ struct soinfo {
   }
   bool should_use_16kib_app_compat() const { return should_use_16kib_app_compat_; }
 
-  void set_compat_relro_start(ElfW(Addr) start) { compat_relro_start_ = start; }
-  ElfW(Addr) compat_relro_start() const { return compat_relro_start_; }
+  void set_should_16kib_app_compat_use_rwx(bool should_16kib_app_compat_use_rwx) {
+    should_16kib_app_compat_use_rwx_ = should_16kib_app_compat_use_rwx;
+  }
+  bool should_16kib_app_compat_use_rwx() const { return should_16kib_app_compat_use_rwx_; }
 
-  void set_compat_relro_size(ElfW(Addr) size) { compat_relro_size_ = size; }
-  ElfW(Addr) compat_relro_size() const { return compat_relro_start_; }
+  void set_compat_code_start(ElfW(Addr) start) { compat_code_start_ = start; }
+  ElfW(Addr) compat_code_start() const { return compat_code_start_; }
+
+  void set_compat_code_size(ElfW(Addr) size) { compat_code_size_ = size; }
+  ElfW(Addr) compat_code_size() const { return compat_code_size_; }
+
+  const GnuPropertySection* note_gnu_property() const { return note_gnu_property_.get(); }
+  void set_note_gnu_property(std::shared_ptr<GnuPropertySection> note_gnu_property) {
+    note_gnu_property_ = note_gnu_property;
+  }
 
  private:
   bool is_image_linked() const;
@@ -428,8 +448,6 @@ struct soinfo {
  private:
   bool relocate(const SymbolLookupList& lookup_list);
 
-  // This part of the structure is only available
-  // when FLAG_NEW_SOINFO is set in this->flags.
   uint32_t version_;
 
   // version >= 0
@@ -503,15 +521,21 @@ struct soinfo {
   // Use app compat mode when loading 4KiB max-page-size ELFs on 16KiB page-size devices?
   bool should_use_16kib_app_compat_ = false;
 
-  // RELRO region for 16KiB compat loading
-  ElfW(Addr) compat_relro_start_ = 0;
-  ElfW(Addr) compat_relro_size_ = 0;
+  // Map ELF segments RWX in app compat mode?
+  bool should_16kib_app_compat_use_rwx_ = false;
+
+  // Region that needs execute permission for 16KiB compat loading.
+  // RX|RW compat mode: Contains code and GNU RELRO sections.
+  // RWX compat mode: Contains the whole ELF.
+  ElfW(Addr) compat_code_start_ = 0;
+  ElfW(Addr) compat_code_size_ = 0;
+
+  // Only used by AArch64 at the moment.
+  std::shared_ptr<GnuPropertySection> note_gnu_property_;
 };
 
 // This function is used by dlvsym() to calculate hash of sym_ver
 uint32_t calculate_elf_hash(const char* name);
-
-const char* fix_dt_needed(const char* dt_needed, const char* sopath);
 
 const ElfW(Sym)* soinfo_do_lookup(const char* name, const version_info* vi,
                                   soinfo** si_found_in, const SymbolLookupList& lookup_list);

@@ -76,7 +76,8 @@ enum {
   ANDROID_NAMESPACE_TYPE_SHARED = 2,
 
   /**
-   * Enable the exempt-list workaround for the namespace.
+   * Obsolete (no-op since API level 38) flag to enable the exempt-list
+   * workaround for the namespace.
    * See http://b/26394120 for details.
    */
   ANDROID_NAMESPACE_TYPE_EXEMPT_LIST_ENABLED = 0x08000000,

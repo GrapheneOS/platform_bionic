@@ -32,6 +32,10 @@
 #define MC_VECTOR 18
 #define XM_VECTOR 19
 #define VE_VECTOR 20
+#define CP_VECTOR 21
+#define HV_VECTOR 28
+#define VC_VECTOR 29
+#define SX_VECTOR 30
 #define __KVM_HAVE_PIT
 #define __KVM_HAVE_IOAPIC
 #define __KVM_HAVE_IRQ_LINE
@@ -161,11 +165,11 @@ struct kvm_msr_entry {
 struct kvm_msrs {
   __u32 nmsrs;
   __u32 pad;
-  struct kvm_msr_entry entries[];
+  __DECLARE_FLEX_ARRAY(struct kvm_msr_entry, entries);
 };
 struct kvm_msr_list {
   __u32 nmsrs;
-  __u32 indices[];
+  __DECLARE_FLEX_ARRAY(__u32, indices);
 };
 #define KVM_MSR_FILTER_MAX_BITMAP_SIZE 0x600
 struct kvm_msr_filter_range {
@@ -196,7 +200,7 @@ struct kvm_cpuid_entry {
 struct kvm_cpuid {
   __u32 nent;
   __u32 padding;
-  struct kvm_cpuid_entry entries[];
+  __DECLARE_FLEX_ARRAY(struct kvm_cpuid_entry, entries);
 };
 struct kvm_cpuid_entry2 {
   __u32 function;
@@ -214,7 +218,7 @@ struct kvm_cpuid_entry2 {
 struct kvm_cpuid2 {
   __u32 nent;
   __u32 padding;
-  struct kvm_cpuid_entry2 entries[];
+  __DECLARE_FLEX_ARRAY(struct kvm_cpuid_entry2, entries);
 };
 struct kvm_pit_channel_state {
   __u32 count;
@@ -312,7 +316,7 @@ struct kvm_debugregs {
 };
 struct kvm_xsave {
   __u32 region[1024];
-  __u32 extra[];
+  __DECLARE_FLEX_ARRAY(__u32, extra);
 };
 #define KVM_MAX_XCRS 16
 struct kvm_xcr {
@@ -326,6 +330,18 @@ struct kvm_xcrs {
   struct kvm_xcr xcrs[KVM_MAX_XCRS];
   __u64 padding[16];
 };
+#define KVM_X86_REG_TYPE_MSR 2
+#define KVM_X86_REG_TYPE_KVM 3
+#define KVM_X86_KVM_REG_SIZE(reg) \
+({ reg == KVM_REG_GUEST_SSP ? KVM_REG_SIZE_U64 : 0; \
+})
+#define KVM_X86_REG_TYPE_SIZE(type,reg) \
+({ __u64 type_size = (__u64) type << 32; type_size |= type == KVM_X86_REG_TYPE_MSR ? KVM_REG_SIZE_U64 : type == KVM_X86_REG_TYPE_KVM ? KVM_X86_KVM_REG_SIZE(reg) : 0; type_size; \
+})
+#define KVM_X86_REG_ID(type,index) (KVM_REG_X86 | KVM_X86_REG_TYPE_SIZE(type, index) | index)
+#define KVM_X86_REG_MSR(index) KVM_X86_REG_ID(KVM_X86_REG_TYPE_MSR, index)
+#define KVM_X86_REG_KVM(index) KVM_X86_REG_ID(KVM_X86_REG_TYPE_KVM, index)
+#define KVM_REG_GUEST_SSP 0
 #define KVM_SYNC_X86_REGS (1UL << 0)
 #define KVM_SYNC_X86_SREGS (1UL << 1)
 #define KVM_SYNC_X86_EVENTS (1UL << 2)
@@ -345,6 +361,7 @@ struct kvm_sync_regs {
 #define KVM_X86_QUIRK_SLOT_ZAP_ALL (1 << 7)
 #define KVM_X86_QUIRK_STUFF_FEATURE_MSRS (1 << 8)
 #define KVM_X86_QUIRK_IGNORE_GUEST_PAT (1 << 9)
+#define KVM_X86_QUIRK_VMCS12_ALLOW_FREEZE_IN_SMM (1 << 10)
 #define KVM_STATE_NESTED_FORMAT_VMX 0
 #define KVM_STATE_NESTED_FORMAT_SVM 1
 #define KVM_STATE_NESTED_GUEST_MODE 0x00000001
@@ -361,6 +378,8 @@ struct kvm_sync_regs {
 #define KVM_X86_XCOMP_GUEST_SUPP 0
 #define KVM_X86_GRP_SEV 1
 #define KVM_X86_SEV_VMSA_FEATURES 0
+#define KVM_X86_SNP_POLICY_BITS 1
+#define KVM_X86_SEV_SNP_REQ_CERTS 2
 struct kvm_vmx_nested_state_data {
   __u8 vmcs12[KVM_STATE_NESTED_VMX_VMCS_SIZE];
   __u8 shadow_vmcs12[KVM_STATE_NESTED_VMX_VMCS_SIZE];
@@ -401,7 +420,7 @@ struct kvm_pmu_event_filter {
   __u32 fixed_counter_bitmap;
   __u32 flags;
   __u32 pad[4];
-  __u64 events[];
+  __DECLARE_FLEX_ARRAY(__u64, events);
 };
 #define KVM_PMU_EVENT_ALLOW 0
 #define KVM_PMU_EVENT_DENY 1
@@ -541,6 +560,7 @@ enum sev_cmd_id {
   KVM_SEV_SNP_LAUNCH_START = 100,
   KVM_SEV_SNP_LAUNCH_UPDATE,
   KVM_SEV_SNP_LAUNCH_FINISH,
+  KVM_SEV_SNP_ENABLE_REQ_CERTS,
   KVM_SEV_NR_MAX,
 };
 struct kvm_sev_cmd {
@@ -690,8 +710,10 @@ struct kvm_sev_snp_launch_finish {
   __u16 flags;
   __u64 pad1[4];
 };
-#define KVM_X2APIC_API_USE_32BIT_IDS (1ULL << 0)
-#define KVM_X2APIC_API_DISABLE_BROADCAST_QUIRK (1ULL << 1)
+#define KVM_X2APIC_API_USE_32BIT_IDS _BITULL(0)
+#define KVM_X2APIC_API_DISABLE_BROADCAST_QUIRK _BITULL(1)
+#define KVM_X2APIC_ENABLE_SUPPRESS_EOI_BROADCAST _BITULL(2)
+#define KVM_X2APIC_DISABLE_SUPPRESS_EOI_BROADCAST _BITULL(3)
 struct kvm_hyperv_eventfd {
   __u32 conn_id;
   __s32 fd;

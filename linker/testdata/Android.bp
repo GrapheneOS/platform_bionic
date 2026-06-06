@@ -14,7 +14,6 @@
 
 package {
     default_applicable_licenses: ["Android-Apache-2.0"],
-    default_team: "trendy_team_native_tools_libraries",
 }
 
 cc_library_shared {
@@ -35,5 +34,23 @@ cc_library_shared {
 cc_library_shared {
     name: "no_crt_pad_segment",
     srcs: ["hello_world.c"],
+    no_crt_pad_segment: true,
+}
+
+cc_library_shared {
+    name: "note_gnu_property",
+    srcs: ["hello_world.c"],
+    enabled: false,
+    arch: {
+        arm64: {
+            enabled: true,
+            cflags: ["-mbranch-protection=bti"],
+            ldflags: [
+                "-Wl,--image-base=0x10000",
+                "-Wl,-zbti-report=error",
+            ],
+        },
+    },
+    nocrt: true,
     no_crt_pad_segment: true,
 }

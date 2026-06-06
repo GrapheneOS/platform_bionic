@@ -228,6 +228,7 @@ enum perf_event_read_format {
 #define PERF_ATTR_SIZE_VER6 120
 #define PERF_ATTR_SIZE_VER7 128
 #define PERF_ATTR_SIZE_VER8 136
+#define PERF_ATTR_SIZE_VER9 144
 struct perf_event_attr {
   __u32 type;
   __u32 size;
@@ -238,7 +239,7 @@ struct perf_event_attr {
   };
   __u64 sample_type;
   __u64 read_format;
-  __u64 disabled : 1, inherit : 1, pinned : 1, exclusive : 1, exclude_user : 1, exclude_kernel : 1, exclude_hv : 1, exclude_idle : 1, mmap : 1, comm : 1, freq : 1, inherit_stat : 1, enable_on_exec : 1, task : 1, watermark : 1, precise_ip : 2, mmap_data : 1, sample_id_all : 1, exclude_host : 1, exclude_guest : 1, exclude_callchain_kernel : 1, exclude_callchain_user : 1, mmap2 : 1, comm_exec : 1, use_clockid : 1, context_switch : 1, write_backward : 1, namespaces : 1, ksymbol : 1, bpf_event : 1, aux_output : 1, cgroup : 1, text_poke : 1, build_id : 1, inherit_thread : 1, remove_on_exec : 1, sigtrap : 1, __reserved_1 : 26;
+  __u64 disabled : 1, inherit : 1, pinned : 1, exclusive : 1, exclude_user : 1, exclude_kernel : 1, exclude_hv : 1, exclude_idle : 1, mmap : 1, comm : 1, freq : 1, inherit_stat : 1, enable_on_exec : 1, task : 1, watermark : 1, precise_ip : 2, mmap_data : 1, sample_id_all : 1, exclude_host : 1, exclude_guest : 1, exclude_callchain_kernel : 1, exclude_callchain_user : 1, mmap2 : 1, comm_exec : 1, use_clockid : 1, context_switch : 1, write_backward : 1, namespaces : 1, ksymbol : 1, bpf_event : 1, aux_output : 1, cgroup : 1, text_poke : 1, build_id : 1, inherit_thread : 1, remove_on_exec : 1, sigtrap : 1, defer_callchain : 1, defer_output : 1, __reserved_1 : 24;
   union {
     __u32 wakeup_events;
     __u32 wakeup_watermark;
@@ -273,6 +274,7 @@ struct perf_event_attr {
   };
   __u64 sig_data;
   __u64 config3;
+  __u64 config4;
 };
 struct perf_event_query_bpf {
   __u32 ids_len;
@@ -384,6 +386,7 @@ enum perf_event_type {
   PERF_RECORD_CGROUP = 19,
   PERF_RECORD_TEXT_POKE = 20,
   PERF_RECORD_AUX_OUTPUT_HW_ID = 21,
+  PERF_RECORD_CALLCHAIN_DEFERRED = 22,
   PERF_RECORD_MAX,
 };
 enum perf_record_ksymbol_type {
@@ -405,6 +408,7 @@ enum perf_callchain_context {
   PERF_CONTEXT_HV = (__u64) - 32,
   PERF_CONTEXT_KERNEL = (__u64) - 128,
   PERF_CONTEXT_USER = (__u64) - 512,
+  PERF_CONTEXT_USER_DEFERRED = (__u64) - 640,
   PERF_CONTEXT_GUEST = (__u64) - 2048,
   PERF_CONTEXT_GUEST_KERNEL = (__u64) - 2176,
   PERF_CONTEXT_GUEST_USER = (__u64) - 2560,
@@ -425,14 +429,14 @@ enum perf_callchain_context {
 union perf_mem_data_src {
   __u64 val;
   struct {
-    __u64 mem_op : 5, mem_lvl : 14, mem_snoop : 5, mem_lock : 2, mem_dtlb : 7, mem_lvl_num : 4, mem_remote : 1, mem_snoopx : 2, mem_blk : 3, mem_hops : 3, mem_rsvd : 18;
+    __u64 mem_op : 5, mem_lvl : 14, mem_snoop : 5, mem_lock : 2, mem_dtlb : 7, mem_lvl_num : 4, mem_remote : 1, mem_snoopx : 2, mem_blk : 3, mem_hops : 3, mem_region : 5, mem_rsvd : 13;
   };
 };
 #elif defined(__BIG_ENDIAN_BITFIELD)
 union perf_mem_data_src {
   __u64 val;
   struct {
-    __u64 mem_rsvd : 18, mem_hops : 3, mem_blk : 3, mem_snoopx : 2, mem_remote : 1, mem_lvl_num : 4, mem_dtlb : 7, mem_lock : 2, mem_snoop : 5, mem_lvl : 14, mem_op : 5;
+    __u64 mem_rsvd : 13, mem_region : 5, mem_hops : 3, mem_blk : 3, mem_snoopx : 2, mem_remote : 1, mem_lvl_num : 4, mem_dtlb : 7, mem_lock : 2, mem_snoop : 5, mem_lvl : 14, mem_op : 5;
   };
 };
 #else
@@ -467,6 +471,7 @@ union perf_mem_data_src {
 #define PERF_MEM_LVLNUM_L4 0x0004
 #define PERF_MEM_LVLNUM_L2_MHB 0x0005
 #define PERF_MEM_LVLNUM_MSC 0x0006
+#define PERF_MEM_LVLNUM_L0 0x0007
 #define PERF_MEM_LVLNUM_UNC 0x0008
 #define PERF_MEM_LVLNUM_CXL 0x0009
 #define PERF_MEM_LVLNUM_IO 0x000a
@@ -505,6 +510,23 @@ union perf_mem_data_src {
 #define PERF_MEM_HOPS_2 0x0003
 #define PERF_MEM_HOPS_3 0x0004
 #define PERF_MEM_HOPS_SHIFT 43
+#define PERF_MEM_REGION_NA 0x0
+#define PERF_MEM_REGION_RSVD 0x01
+#define PERF_MEM_REGION_L_SHARE 0x02
+#define PERF_MEM_REGION_L_NON_SHARE 0x03
+#define PERF_MEM_REGION_O_IO 0x04
+#define PERF_MEM_REGION_O_SHARE 0x05
+#define PERF_MEM_REGION_O_NON_SHARE 0x06
+#define PERF_MEM_REGION_MMIO 0x07
+#define PERF_MEM_REGION_MEM0 0x08
+#define PERF_MEM_REGION_MEM1 0x09
+#define PERF_MEM_REGION_MEM2 0x0a
+#define PERF_MEM_REGION_MEM3 0x0b
+#define PERF_MEM_REGION_MEM4 0x0c
+#define PERF_MEM_REGION_MEM5 0x0d
+#define PERF_MEM_REGION_MEM6 0x0e
+#define PERF_MEM_REGION_MEM7 0x0f
+#define PERF_MEM_REGION_SHIFT 46
 #define PERF_MEM_S(a,s) (((__u64) PERF_MEM_ ##a ##_ ##s) << PERF_MEM_ ##a ##_SHIFT)
 struct perf_branch_entry {
   __u64 from;

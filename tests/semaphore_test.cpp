@@ -41,9 +41,7 @@ TEST(semaphore, sem_init) {
   ASSERT_EQ(0, sem_init(&s, 0, 123));
 
   // Too small an initial value.
-  errno = 0;
-  ASSERT_EQ(-1, sem_init(&s, 0, -1));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, sem_init(&s, 0, -1));
 
   ASSERT_EQ(SEM_VALUE_MAX, sysconf(_SC_SEM_VALUE_MAX));
 
@@ -51,9 +49,7 @@ TEST(semaphore, sem_init) {
   ASSERT_EQ(0, sem_init(&s, 0, SEM_VALUE_MAX));
 
   // Too large an initial value.
-  errno = 0;
-  ASSERT_EQ(-1, sem_init(&s, 0, static_cast<unsigned>(SEM_VALUE_MAX) + 1));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, sem_init(&s, 0, static_cast<unsigned>(SEM_VALUE_MAX) + 1));
 
   ASSERT_EQ(0, sem_destroy(&s));
 }
@@ -64,9 +60,7 @@ TEST(semaphore, sem_trywait) {
   ASSERT_EQ(0, sem_trywait(&s));
   ASSERT_EQ(0, sem_trywait(&s));
   ASSERT_EQ(0, sem_trywait(&s));
-  errno = 0;
-  ASSERT_EQ(-1, sem_trywait(&s));
-  ASSERT_ERRNO(EAGAIN);
+  ASSERT_ERRNO_FAILURE(EAGAIN, -1, sem_trywait(&s));
   ASSERT_EQ(0, sem_destroy(&s));
 }
 
@@ -116,25 +110,17 @@ static void sem_timedwait_helper(clockid_t clock,
   ASSERT_EQ(0, clock_gettime(clock, &ts));
   timespec_add_ms(ts, 100);
 
-  errno = 0;
-  ASSERT_EQ(-1, wait_function(&s, &ts));
-  ASSERT_ERRNO(ETIMEDOUT);
+  ASSERT_ERRNO_FAILURE(ETIMEDOUT, -1, wait_function(&s, &ts));
 
   // A negative timeout is an error.
-  errno = 0;
   ts.tv_nsec = -1;
-  ASSERT_EQ(-1, wait_function(&s, &ts));
-  ASSERT_ERRNO(EINVAL);
-  errno = 0;
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, wait_function(&s, &ts));
   ts.tv_nsec = NS_PER_S;
-  ASSERT_EQ(-1, wait_function(&s, &ts));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, wait_function(&s, &ts));
 
-  errno = 0;
   ts.tv_nsec = NS_PER_S - 1;
   ts.tv_sec = -1;
-  ASSERT_EQ(-1, wait_function(&s, &ts));
-  ASSERT_ERRNO(ETIMEDOUT);
+  ASSERT_ERRNO_FAILURE(ETIMEDOUT, -1, wait_function(&s, &ts));
 
   ASSERT_EQ(0, sem_destroy(&s));
 }
@@ -194,11 +180,6 @@ TEST(semaphore, sem_getvalue) {
   ASSERT_EQ(1, i);
 }
 
-extern "C" void android_set_application_target_sdk_version(int target);
-
-static void sem_wait_test_signal_handler(int) {
-}
-
 static void* SemWaitEINTRThreadFn(void* arg) {
   sem_t* sem = reinterpret_cast<sem_t*>(arg);
   uintptr_t have_eintr = 0;
@@ -220,35 +201,10 @@ static void* SemWaitEINTRThreadFn(void* arg) {
   return reinterpret_cast<void*>((have_eintr << 1) | have_error);
 }
 
-TEST(semaphore, sem_wait_no_EINTR_in_sdk_less_equal_than_23) {
-#if defined(__BIONIC__)
-  android_set_application_target_sdk_version(23);
+TEST(semaphore, sem_wait_EINTR) {
   sem_t s;
   ASSERT_EQ(0, sem_init(&s, 0, 0));
-  ScopedSignalHandler handler(SIGUSR1, sem_wait_test_signal_handler);
-  pthread_t thread;
-  ASSERT_EQ(0, pthread_create(&thread, nullptr, SemWaitEINTRThreadFn, &s));
-  // Give some time for the thread to run sem_wait.
-  usleep(500000);
-  ASSERT_EQ(0, pthread_kill(thread, SIGUSR1));
-  // Give some time for the thread to handle signal.
-  usleep(500000);
-  ASSERT_EQ(0, sem_post(&s));
-  void* result;
-  ASSERT_EQ(0, pthread_join(thread, &result));
-  ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(result));
-#else
-  GTEST_SKIP() << "This test tests sem_wait's compatibility for old sdk versions";
-#endif
-}
-
-TEST(semaphore, sem_wait_EINTR_in_sdk_greater_than_23) {
-#if defined(__BIONIC__)
-  android_set_application_target_sdk_version(24U);
-#endif
-  sem_t s;
-  ASSERT_EQ(0, sem_init(&s, 0, 0));
-  ScopedSignalHandler handler(SIGUSR1, sem_wait_test_signal_handler);
+  ScopedSignalHandler handler(SIGUSR1, [](int) {});
   pthread_t thread;
   ASSERT_EQ(0, pthread_create(&thread, nullptr, SemWaitEINTRThreadFn, &s));
   // Give some time for the thread to run sem_wait.

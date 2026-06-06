@@ -1,4 +1,3 @@
-/*	$OpenBSD: findfp.c,v 1.15 2013/12/17 16:33:27 deraadt Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -50,14 +49,18 @@
 
 #include <async_safe/log.h>
 
-#include "glue.h"
 #include "local.h"
 #include "private/ErrnoRestorer.h"
 #include "private/FdPath.h"
 #include "private/__bionic_get_shell_path.h"
 #include "private/bionic_fortify.h"
 
-#define	NDYNAMIC 10		/* add ten more whenever necessary */
+// Check a FILE* isn't nullptr, so we can emit a clear diagnostic message
+// instead of just crashing with SIGSEGV.
+#define CHECK_FP(fp) \
+  if (fp == nullptr) __fortify_fatal("%s: null FILE*", __FUNCTION__)
+
+#define NDYNAMIC 10  /* add ten more whenever necessary */
 
 #define PRINTF_IMPL(expr) \
     va_list ap; \
@@ -101,8 +104,6 @@ FILE* stdin = &__sF[0];
 FILE* stdout = &__sF[1];
 FILE* stderr = &__sF[2];
 
-static pthread_mutex_t __stdio_mutex = PTHREAD_MUTEX_INITIALIZER;
-
 static uint64_t __get_file_tag(FILE* fp) {
   // Don't use a tag for the standard streams.
   // They don't really own their file descriptors, because the values are well-known, and you're
@@ -115,6 +116,15 @@ static uint64_t __get_file_tag(FILE* fp) {
                                         reinterpret_cast<uint64_t>(fp));
 }
 
+// The first few FILEs are statically allocated; others are dynamically
+// allocated and linked in via this glue structure.
+// TODO: replace this with an intrusive doubly-linked list of the FILE*s (via _EXT())
+struct glue {
+  struct glue* next;
+  int niobs;
+  FILE* iobs;
+};
+static pthread_mutex_t __sglue_mutex = PTHREAD_MUTEX_INITIALIZER;
 struct glue __sglue = { nullptr, 3, __sF };
 static struct glue* lastglue = &__sglue;
 
@@ -153,9 +163,10 @@ static glue* moreglue(int n) {
 }
 
 static inline void free_fgetln_buffer(FILE* fp) {
-  if (__predict_false(fp->_lb._base != nullptr)) {
-    free(fp->_lb._base);
-    fp->_lb._base = nullptr;
+  if (__predict_false(fp->fgetln_buffer._base != nullptr)) {
+    free(fp->fgetln_buffer._base);
+    fp->fgetln_buffer._base = nullptr;
+    fp->fgetln_buffer._size = 0;
   }
 }
 
@@ -163,66 +174,212 @@ static inline void free_fgetln_buffer(FILE* fp) {
  * Find a free FILE for fopen et al.
  */
 FILE* __sfp(void) {
-	FILE *fp;
-	int n;
-	struct glue *g;
+  FILE *fp;
+  int n;
+  struct glue *g;
 
-	pthread_mutex_lock(&__stdio_mutex);
-	for (g = &__sglue; g != nullptr; g = g->next) {
-		for (fp = g->iobs, n = g->niobs; --n >= 0; fp++)
-			if (fp->_flags == 0)
-				goto found;
-	}
+  pthread_mutex_lock(&__sglue_mutex);
+  for (g = &__sglue; g != nullptr; g = g->next) {
+    for (fp = g->iobs, n = g->niobs; --n >= 0; fp++) {
+      if (fp->_flags == 0) goto found;
+    }
+  }
 
-	/* release lock while mallocing */
-	pthread_mutex_unlock(&__stdio_mutex);
-	if ((g = moreglue(NDYNAMIC)) == nullptr) return nullptr;
-	pthread_mutex_lock(&__stdio_mutex);
-	lastglue->next = g;
-	lastglue = g;
-	fp = g->iobs;
+  /* release lock while mallocing */
+  pthread_mutex_unlock(&__sglue_mutex);
+  if ((g = moreglue(NDYNAMIC)) == nullptr) return nullptr;
+  pthread_mutex_lock(&__sglue_mutex);
+  lastglue->next = g;
+  lastglue = g;
+  fp = g->iobs;
 found:
-	fp->_flags = 1;		/* reserve this slot; caller sets real flags */
-	pthread_mutex_unlock(&__stdio_mutex);
-	fp->_p = nullptr;		/* no current pointer */
-	fp->_w = 0;		/* nothing to read or write */
-	fp->_r = 0;
-	fp->_bf._base = nullptr;	/* no buffer */
-	fp->_bf._size = 0;
-	fp->_lbfsize = 0;	/* not line buffered */
-	fp->_file = -1;		/* no file */
+  fp->_flags = 1;  /* reserve this slot; caller sets real flags */
+  pthread_mutex_unlock(&__sglue_mutex);
+  fp->_p = nullptr;  /* no current pointer */
+  fp->_w = 0;  /* nothing to read or write */
+  fp->_r = 0;
+  fp->_bf._base = nullptr;  /* no buffer */
+  fp->_bf._size = 0;
+  fp->_lbfsize = 0;  /* not line buffered */
+  fp->_file = -1;  /* no file */
 
-	fp->_lb._base = nullptr;	/* no line buffer */
-	fp->_lb._size = 0;
+  fp->fgetln_buffer = {};
 
-	memset(_EXT(fp), 0, sizeof(struct __sfileext));
-	_EXT(fp)->_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
-	_EXT(fp)->_caller_handles_locking = false;
+  memset(_EXT(fp), 0, sizeof(struct __sfileext));
+  _EXT(fp)->_lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+  _EXT(fp)->_caller_handles_locking = false;
 
-	// Caller sets cookie, _read/_write etc.
-	// We explicitly clear _seek and _seek64 to prevent subtle bugs.
-	fp->_seek = nullptr;
-	_EXT(fp)->_seek64 = nullptr;
+  // Caller sets cookie, _read/_write etc.
+  // We explicitly clear _seek and _seek64 to prevent subtle bugs.
+  fp->_seek = nullptr;
+  _EXT(fp)->_seek64 = nullptr;
 
-	return fp;
+  return fp;
 }
 
 int _fwalk(int (*callback)(FILE*)) {
+  pthread_mutex_lock(&__sglue_mutex);
   int result = 0;
   for (glue* g = &__sglue; g != nullptr; g = g->next) {
     FILE* fp = g->iobs;
     for (int n = g->niobs; --n >= 0; ++fp) {
-      if (fp->_flags != 0 && (fp->_flags & __SIGN) == 0) {
+      ScopedFileLock sfl(fp);
+      if (fp->_flags != 0) {
         result |= (*callback)(fp);
       }
     }
   }
+  pthread_mutex_unlock(&__sglue_mutex);
   return result;
 }
 
-extern "C" __LIBC_HIDDEN__ void __libc_stdio_cleanup(void) {
-  // Equivalent to fflush(nullptr), but without all the locking since we're shutting down anyway.
-  _fwalk(__sflush);
+extern "C" __LIBC_HIDDEN__ void __libc_stdio_cleanup() {
+  // This matches our historical behavior, but what about code that writes after this runs?
+  // glibc sets all streams to unbuffered (so future writes go straight out).
+  // musl takes the locks but keeps them held (so future writes deadlock).
+  fflush(nullptr);
+}
+
+/*
+ * Refill a stdio buffer.
+ * Return EOF on eof or error, 0 otherwise.
+ */
+int __srefill(FILE* fp) {
+  fp->_r = 0; /* largely a convenience for callers */
+
+  /* if not already reading, have to be reading and writing */
+  if ((fp->_flags & __SRD) == 0) {
+    if ((fp->_flags & __SRW) == 0) {
+      errno = EBADF;
+      fp->_flags |= __SERR;
+      return EOF;
+    }
+    /* switch to reading */
+    if (fp->_flags & __SWR) {
+      if (__sflush(fp)) return EOF;
+      fp->_flags &= ~__SWR;
+      fp->_w = 0;
+      fp->_lbfsize = 0;
+    }
+    fp->_flags |= __SRD;
+  } else {
+    /*
+     * We were reading.  If there is an ungetc buffer,
+     * we must have been reading from that.  Drop it,
+     * restoring the previous buffer (if any).  If there
+     * is anything in that buffer, return.
+     */
+    if (HASUB(fp)) {
+      FREEUB(fp);
+      if ((fp->_r = fp->_ur) != 0) {
+        fp->_p = fp->_up;
+        return 0;
+      }
+    }
+  }
+
+  if (fp->_bf._base == NULL) __smakebuf(fp);
+
+  // If we're about to read from an unbuffered or line-buffered stream, what do we need to do?
+  //
+  // Everyone points to the ISO C standard, but disagree about how to interpret it.
+  // The two most important sentences are C23 5.1.2.3 paragraph 6 bullet 3 which says that
+  // "the intent ... is that unbuffered or line-buffered output appear as soon as possible,
+  // to ensure that prompting messages appear prior to a program waiting for input",
+  // and C23 7.23.3 paragraph 3 which qualifies the extended description of these behaviors with
+  // "Support for these characteristics is implementation-defined".
+  //
+  // In practice, BSD flushes all streams, glibc only flushes stdout, and musl flushes no streams.
+  //
+  // Being BSD-derived, bionic historically flushed all streams. This was never implemented in a
+  // completely thread-safe manner, and all attempts to fix that failed by introducing deadlocks.
+  // Upstream BSD even adds a __SIGN ("ignore") flag as a partial workaround, but that only covers
+  // the per-file locks' deadlocks, not deadlocks that would be caused by adding the missing locking
+  // of the _list_ of streams.
+  //
+  // Long term I think we should move to the musl model, but the simple safe choice is to behave
+  // like glibc and just flush stdout. (A transition glibc made in 2004, having had inherited BSD
+  // behavior before then.)
+  if (fp->_flags & (__SLBF|__SNBF)) {
+    // We use fflush() rather than __sflush() for stdout since we don't hold the stdout lock.
+    fflush(stdout);
+
+    // Now flush _this_ file without locking it (because our caller should have either taken the
+    // lock or know it's in a context -- such as fread_unlocked() -- where the lock isn't needed).
+    if ((fp->_flags & (__SLBF|__SWR)) == (__SLBF|__SWR)) __sflush(fp);
+  }
+  fp->_p = fp->_bf._base;
+  fp->_r = (*fp->_read)(fp->_cookie, reinterpret_cast<char*>(fp->_p), fp->_bf._size);
+  if (fp->_r <= 0) {
+    if (fp->_r == 0) {
+      fp->_flags |= __SEOF;
+    } else {
+      fp->_r = 0;
+      fp->_flags |= __SERR;
+    }
+    return EOF;
+  }
+  return 0;
+}
+
+// Handle getc() when the buffer ran out: refill then return the first new byte buffer.
+int __srget(FILE* fp) {
+  _SET_ORIENTATION(fp, -1);
+  if (__srefill(fp) == 0) {
+    fp->_r--;
+    return (*fp->_p++);
+  }
+  return EOF;
+}
+
+/*
+ * Allocate a file buffer, or switch to unbuffered I/O.
+ * Per the ANSI C standard, ALL tty devices default to line buffered.
+ */
+void __smakebuf(FILE* fp) {
+  unsigned char *p;
+  int flags = 0;
+  size_t size;
+  int couldbetty;
+
+  if (fp->_flags & __SNBF) {
+    fp->_bf._base = fp->_p = fp->_nbuf;
+    fp->_bf._size = 1;
+    return;
+  }
+  __swhatbuf(fp, &size, &couldbetty);
+  if ((p = static_cast<unsigned char*>(malloc(size))) == NULL) {
+    fp->_flags |= __SNBF;
+    fp->_bf._base = fp->_p = fp->_nbuf;
+    fp->_bf._size = 1;
+    return;
+  }
+  flags |= __SMBF;
+  fp->_bf._base = fp->_p = p;
+  fp->_bf._size = size;
+  if (couldbetty && isatty(fp->_file)) flags |= __SLBF;
+  fp->_flags |= flags;
+}
+
+/*
+ * Internal routine to determine `proper' buffering for a file.
+ */
+void __swhatbuf(FILE* fp, size_t* bufsize, int* couldbetty) {
+  struct stat st;
+  if (fp->_file < 0 || fstat(fp->_file, &st) == -1) {
+    *couldbetty = 0;
+    *bufsize = BUFSIZ;
+    return;
+  }
+
+  /* could be a tty iff it is a character device */
+  *couldbetty = S_ISCHR(st.st_mode);
+  if (st.st_blksize == 0) {
+    *bufsize = BUFSIZ;
+    return;
+  }
+
+  *bufsize = st.st_blksize;
 }
 
 static FILE* __FILE_init(FILE* fp, int fd, int flags) {
@@ -297,6 +454,7 @@ FILE* fdopen(int fd, const char* mode) {
 
 FILE* freopen(const char* file, const char* mode, FILE* fp) {
   CHECK_FP(fp);
+  ScopedFileLock sfl(fp);
 
   // POSIX says: "If pathname is a null pointer, the freopen() function shall
   // attempt to change the mode of the stream to that specified by mode, as if
@@ -319,8 +477,6 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
     return nullptr;
   }
 
-  ScopedFileLock sfl(fp);
-
   // TODO: rewrite this mess completely.
 
   // There are actually programs that depend on being able to "freopen"
@@ -335,8 +491,8 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
     isopen = 0;
     wantfd = -1;
   } else {
-    // Flush the stream; ANSI doesn't require this.
-    if (fp->_flags & __SWR) __sflush(fp);
+    // First flush the stream. POSIX requires this, though ISO C does not.
+    __sflush(fp);
 
     // If close is null, closing is a no-op, hence pointless.
     isopen = (fp->_close != nullptr);
@@ -374,7 +530,6 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
   _UB(fp)._size = 0;
   WCIO_FREE(fp);
   free_fgetln_buffer(fp);
-  fp->_lb._size = 0;
 
   if (fd < 0) { // Did not get it after all.
     fp->_flags = 0; // Release.
@@ -402,12 +557,8 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
 }
 __strong_alias(freopen64, freopen);
 
-static int __FILE_close(FILE* fp) {
-  if (fp->_flags == 0) {
-    // Already freed!
-    errno = EBADF;
-    return EOF;
-  }
+int fclose(FILE* fp) {
+  CHECK_FP(fp);
 
   ScopedFileLock sfl(fp);
   WCIO_FREE(fp);
@@ -437,11 +588,7 @@ static int __FILE_close(FILE* fp) {
   fp->_flags = 0;
   return r;
 }
-
-int fclose(FILE* fp) {
-  CHECK_FP(fp);
-  return __FILE_close(fp);
-}
+__strong_alias(pclose, fclose);
 
 int fileno_unlocked(FILE* fp) {
   CHECK_FP(fp);
@@ -493,7 +640,7 @@ int ferror(FILE* fp) {
 }
 
 int __sflush(FILE* fp) {
-  // Flushing a read-only file is a no-op.
+  // Flushing is a no-op if we're not currently writing.
   if ((fp->_flags & __SWR) == 0) return 0;
 
   // Flushing a file without a buffer is a no-op.
@@ -517,11 +664,6 @@ int __sflush(FILE* fp) {
   return 0;
 }
 
-int __sflush_locked(FILE* fp) {
-  ScopedFileLock sfl(fp);
-  return __sflush(fp);
-}
-
 int __sread(void* cookie, char* buf, int n) {
   FILE* fp = reinterpret_cast<FILE*>(cookie);
   return TEMP_FAILURE_RETRY(read(fp->_file, buf, n));
@@ -530,11 +672,6 @@ int __sread(void* cookie, char* buf, int n) {
 int __swrite(void* cookie, const char* buf, int n) {
   FILE* fp = reinterpret_cast<FILE*>(cookie);
   return TEMP_FAILURE_RETRY(write(fp->_file, buf, n));
-}
-
-fpos_t __sseek(void* cookie, fpos_t offset, int whence) {
-  FILE* fp = reinterpret_cast<FILE*>(cookie);
-  return TEMP_FAILURE_RETRY(lseek(fp->_file, offset, whence));
 }
 
 off64_t __sseek64(void* cookie, off64_t offset, int whence) {
@@ -588,7 +725,7 @@ static off64_t __ftello64_unlocked(FILE* fp) {
   return result;
 }
 
-int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
+static int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
   ScopedFileLock sfl(fp);
 
   // Change any SEEK_CUR to SEEK_SET, and check `whence` argument.
@@ -622,7 +759,7 @@ int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
   if (HASUB(fp)) FREEUB(fp);
   fp->_p = fp->_bf._base;
   fp->_r = 0;
-  /* fp->_w = 0; */	/* unnecessary (I think...) */
+  /* fp->_w = 0; */    /* unnecessary (I think...) */
   fp->_flags &= ~__SEOF;
   return 0;
 }
@@ -736,6 +873,38 @@ int asprintf(char** s, const char* fmt, ...) {
   PRINTF_IMPL(vasprintf(s, fmt, ap));
 }
 
+// Traditional implementations required support for dynamically growing the
+// buffer pointed to by a FILE*, and would then trim over-large cases.
+// FreeBSD (and thus iOS) used linear 128 byte growth, NetBSD doubled, and
+// OpenBSD (and thus Android) had a page-based compromise that reduced the
+// number of realloc() calls for long strings, but made it more likely that
+// you'd need one final pass to shrink back to size.
+// Rather than get involved in all that, we solve the 99% case with a stack
+// buffer and a single exact-size allocation+memcpy(), and handle the 1% case
+// by using the required size returned by the first vsnprintf() to do a single
+// exact-size allocation followed by another call to vsnprintf().
+int vasprintf(char** s, const char* fmt, va_list ap) {
+  char buf[BUFSIZ] __attribute__((__uninitialized__));
+  va_list ap2;
+  va_copy(ap2, ap);
+  int n = vsnprintf(buf, sizeof(buf), fmt, ap2);
+  va_end(ap2);
+
+  if (n == -1) return -1;
+
+  char* result = static_cast<char*>(malloc(n + 1));
+  if (result == nullptr) return -1;
+
+  if (n < static_cast<int>(sizeof(buf))) {
+    memcpy(result, buf, n + 1);
+  } else {
+    vsnprintf(result, n + 1, fmt, ap);
+  }
+
+  *s = result;
+  return n;
+}
+
 char* ctermid(char* s) {
   return s ? strcpy(s, _PATH_TTY) : const_cast<char*>(_PATH_TTY);
 }
@@ -757,6 +926,18 @@ int fgetc(FILE* fp) {
 int fgetc_unlocked(FILE* fp) {
   CHECK_FP(fp);
   return getc_unlocked(fp);
+}
+
+char* fgetln(FILE* fp, size_t* length_ptr) {
+  CHECK_FP(fp);
+  ScopedFileLock sfl(fp);
+  // Implementing fgetln() in terms of getdelim() means lines are actually always NUL terminated.
+  // We could explicitly overwrite the NUL to be "bug compatible", but that seems silly?
+  ssize_t n = getdelim(reinterpret_cast<char**>(&fp->fgetln_buffer._base),
+                       &fp->fgetln_buffer._size, '\n', fp);
+  if (n <= 0) return nullptr;
+  *length_ptr = n;
+  return reinterpret_cast<char*>(fp->fgetln_buffer._base);
 }
 
 char* fgets(char* buf, int n, FILE* fp) {
@@ -785,14 +966,13 @@ char* fgets_unlocked(char* buf, int n, FILE* fp) {
         break;
       }
     }
+
+    // Scan through at most n bytes of the current buffer, looking for '\n'.
     size_t len = fp->_r;
     unsigned char* p = fp->_p;
-
-    // Scan through at most n bytes of the current buffer,
-    // looking for '\n'.  If found, copy up to and including
-    // newline, and stop.  Otherwise, copy entire chunk and loop.
     if (len > static_cast<size_t>(n)) len = n;
     unsigned char* t = static_cast<unsigned char*>(memchr(p, '\n', len));
+    // If found, copy up to and including newline and stop.
     if (t != nullptr) {
       len = ++t - p;
       fp->_r -= len;
@@ -801,6 +981,7 @@ char* fgets_unlocked(char* buf, int n, FILE* fp) {
       s[len] = '\0';
       return buf;
     }
+    // Otherwise, copy entire chunk and loop.
     fp->_r -= len;
     fp->_p += len;
     memcpy(s, p, len);
@@ -965,6 +1146,106 @@ int setlinebuf(FILE* fp) {
   return setvbuf(fp, nullptr, _IOLBF, 0);
 }
 
+/*
+ * Set one of the three kinds of buffering, optionally including
+ * a buffer.
+ */
+int setvbuf(FILE* fp, char* buf, int mode, size_t size) {
+  CHECK_FP(fp);
+  ScopedFileLock sfl(fp);
+
+  size_t iosize;
+  int ignored;
+
+  /*
+   * Verify arguments.  The `int' limit on `size' is due to this
+   * particular implementation.  Note, buf and size are ignored
+   * when setting _IONBF.
+   */
+  if (mode != _IONBF) {
+    if ((mode != _IOFBF && mode != _IOLBF) || size > INT_MAX) {
+      return EOF;
+    }
+  }
+
+  /*
+   * Write current buffer, if any.  Discard unread input (including
+   * ungetc data), cancel line buffering, and free old buffer if
+   * malloc()ed.  We also clear any eof condition, as if this were
+   * a seek.
+   */
+  int ret = 0;
+  (void)__sflush(fp);
+  if (HASUB(fp)) FREEUB(fp);
+  WCIO_FREE(fp);
+  fp->_r = fp->_lbfsize = 0;
+  int flags = fp->_flags;
+  if (flags & __SMBF) free(fp->_bf._base);
+  flags &= ~(__SLBF | __SNBF | __SMBF | __SEOF);
+
+  /* If setting unbuffered mode, skip all the hard work. */
+  if (mode == _IONBF) goto nbf;
+
+  /*
+   * Note that size == 0 is unspecified behavior:
+   *
+   * musl returns an error,
+   * glibc interprets it as "unbuffered",
+   * macOS' man page says it interprets it as "defer allocation" --
+   * the default if you hadn't called setvbuf() --
+   * but it actually seems to have the same BSD behavior we currently see here.
+   *
+   * TODO: investigate whether this whole "i/o size" thing is actually useful.
+   */
+  __swhatbuf(fp, &iosize, &ignored);
+  if (size == 0) {
+    buf = NULL; /* force local allocation */
+    size = iosize;
+  }
+
+  /* Allocate buffer if needed. */
+  if (buf == NULL) {
+    if ((buf = static_cast<char*>(malloc(size))) == NULL) {
+      ret = EOF;
+      /* No luck; switch to unbuffered I/O. */
+nbf:
+      fp->_flags = flags | __SNBF;
+      fp->_w = 0;
+      fp->_bf._base = fp->_p = fp->_nbuf;
+      fp->_bf._size = 1;
+      return ret;
+    }
+    flags |= __SMBF;
+  }
+
+  /*
+   * Fix up the FILE fields, and set __cleanup for output flush on
+   * exit (since we are buffered in some way).
+   */
+  if (mode == _IOLBF) flags |= __SLBF;
+  fp->_flags = flags;
+  fp->_bf._base = fp->_p = reinterpret_cast<unsigned char*>(buf);
+  fp->_bf._size = size;
+  /* fp->_lbfsize is still 0 */
+  if (flags & __SWR) {
+    /*
+     * Begin or continue writing: see __swsetup().  Note
+     * that __SNBF is impossible (it was handled earlier).
+     */
+    if (flags & __SLBF) {
+      fp->_w = 0;
+      fp->_lbfsize = -fp->_bf._size;
+    } else {
+      fp->_w = size;
+    }
+  } else {
+    /* begin/continue reading, or stay in intermediate state */
+    fp->_w = 0;
+  }
+
+  return ret;
+}
+
 int snprintf(char* s, size_t n, const char* fmt, ...) {
   PRINTF_IMPL(vsnprintf(s, n, fmt, ap));
 }
@@ -983,6 +1264,27 @@ int swprintf(wchar_t* s, size_t n, const wchar_t* fmt, ...) {
 
 int swscanf(const wchar_t* s, const wchar_t* fmt, ...) {
   PRINTF_IMPL(vswscanf(s, fmt, ap));
+}
+
+int vdprintf(int fd, const char* fmt, va_list ap) {
+  unsigned char buf[BUFSIZ] __attribute__((__uninitialized__));
+
+  FILE f;
+  struct __sfileext fext;
+  _FILEEXT_SETUP(&f, &fext);
+  f._bf._base = f._p = buf;
+  f._bf._size = f._w = sizeof(buf);
+  f._flags = __SWR;
+  f._file = -1;
+  f._cookie = &fd;
+  f._write = [](void* cookie, const char* buf, int n) -> int {
+    int* fd_ptr = static_cast<int*>(cookie);
+    return TEMP_FAILURE_RETRY(write(*fd_ptr, buf, n));
+  };
+
+  int byte_count = __vfprintf(&f, fmt, ap);
+  if (byte_count >= 0 && __sflush(&f)) return EOF;
+  return byte_count;
 }
 
 int vfprintf(FILE* fp, const char* fmt, va_list ap) {
@@ -1043,6 +1345,45 @@ int vsprintf(char* s, const char* fmt, va_list ap) {
   return vsnprintf(s, SSIZE_MAX, fmt, ap);
 }
 
+int vsscanf(const char* s, const char* fmt, va_list ap) {
+  FILE f;
+  __sfileext fext;
+  _FILEEXT_SETUP(&f, &fext);
+  f._flags = __SRD;
+  f._bf._base = f._p = reinterpret_cast<unsigned char*>(const_cast<char*>(s));
+  f._bf._size = f._r = strlen(s);
+  f._read = [](void*, char*, int) { return 0; };
+  return __svfscanf(&f, fmt, ap);
+}
+
+int vswscanf(const wchar_t* str, const wchar_t* fmt, va_list ap) {
+  // We convert the wide character string to multibyte, which __vfwscanf() will convert back to
+  // wide characters, but no-one really cares about the wchar_t stuff so this isn't worth improving.
+  size_t len = wcslen(str) * MB_CUR_MAX;
+  char* mbstr = static_cast<char*>(malloc(len + 1));
+  if (mbstr == nullptr) return EOF;
+
+  const wchar_t* strp = str;
+  mbstate_t mbs = {};
+  size_t mlen = wcsrtombs(mbstr, &strp, len, &mbs);
+  if (mlen == static_cast<size_t>(-1)) {
+    free(mbstr);
+    return EOF;
+  }
+  if (mlen == len) mbstr[len] = '\0';
+
+  FILE f;
+  struct __sfileext fext;
+  _FILEEXT_SETUP(&f, &fext);
+  f._flags = __SRD;
+  f._bf._base = f._p = reinterpret_cast<unsigned char*>(mbstr);
+  f._bf._size = f._r = mlen;
+  f._read = [](void*, char*, int) { return 0; };
+  int r = __vfwscanf(&f, fmt, ap);
+  free(mbstr);
+  return r;
+}
+
 int vwprintf(const wchar_t* fmt, va_list ap) {
   return vfwprintf(stdout, fmt, ap);
 }
@@ -1060,35 +1401,23 @@ int wscanf(const wchar_t* fmt, ...) {
 }
 
 static int fflush_all() {
-  return _fwalk(__sflush_locked);
+  return _fwalk(__sflush);
 }
 
 int fflush(FILE* fp) {
   if (fp == nullptr) return fflush_all();
   ScopedFileLock sfl(fp);
-  return fflush_unlocked(fp);
+  return __sflush(fp);
 }
 
 int fflush_unlocked(FILE* fp) {
   if (fp == nullptr) return fflush_all();
-  if ((fp->_flags & (__SWR | __SRW)) == 0) {
-    errno = EBADF;
-    return EOF;
-  }
   return __sflush(fp);
 }
 
 int fpurge(FILE* fp) {
   CHECK_FP(fp);
-
   ScopedFileLock sfl(fp);
-
-  if (fp->_flags == 0) {
-    // Already freed!
-    errno = EBADF;
-    return EOF;
-  }
-
   if (HASUB(fp)) FREEUB(fp);
   WCIO_FREE(fp);
   fp->_p = fp->_bf._base;
@@ -1253,11 +1582,6 @@ FILE* popen(const char* cmd, const char* mode) {
   return fp;
 }
 
-int pclose(FILE* fp) {
-  CHECK_FP(fp);
-  return __FILE_close(fp);
-}
-
 void flockfile(FILE* fp) {
   CHECK_FP(fp);
   pthread_mutex_lock(&_EXT(fp)->_lock);
@@ -1273,6 +1597,13 @@ int ftrylockfile(FILE* fp) {
 void funlockfile(FILE* fp) {
   CHECK_FP(fp);
   pthread_mutex_unlock(&_EXT(fp)->_lock);
+}
+
+int fwide(FILE* fp, int mode) {
+  CHECK_FP(fp);
+  ScopedFileLock sfl(fp);
+  if (mode != 0) _SET_ORIENTATION(fp, mode);
+  return WCIO_GET(fp)->orientation;
 }
 
 namespace {

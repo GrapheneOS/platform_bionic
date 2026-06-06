@@ -58,23 +58,14 @@ typedef off64_t fpos64_t;
 struct __sFILE;
 typedef struct __sFILE FILE;
 
-#if __ANDROID_API__ >= 23
-extern FILE* _Nonnull stdin __INTRODUCED_IN(23);
-extern FILE* _Nonnull stdout __INTRODUCED_IN(23);
-extern FILE* _Nonnull stderr __INTRODUCED_IN(23);
+extern FILE* _Nonnull stdin;
+extern FILE* _Nonnull stdout;
+extern FILE* _Nonnull stderr;
 
 /* C99 and earlier plus current C++ standards say these must be macros. */
 #define stdin stdin
 #define stdout stdout
 #define stderr stderr
-#else
-/* Before M the actual symbols for stdin and friends had different names. */
-extern FILE __sF[] __REMOVED_IN(23, "Use stdin/stdout/stderr");
-
-#define stdin (&__sF[0])
-#define stdout (&__sF[1])
-#define stderr (&__sF[2])
-#endif
 
 /*
  * The following three definitions are for ANSI C, which took them
@@ -114,12 +105,39 @@ int fprintf(FILE* _Nonnull __fp , const char* _Nonnull __fmt, ...) __printflike(
 int fputc(int __ch, FILE* _Nonnull __fp);
 int fputs(const char* _Nonnull __s, FILE* _Nonnull __fp);
 size_t fread(void* _Nonnull __buf, size_t __size, size_t __count, FILE* _Nonnull __fp);
+
+/**
+ * [fscanf(3)](https://man7.org/linux/man-pages/man3/fscanf.3.html)
+ * parses input from a file using a format string.
+ *
+ * Returns the number of successful matches,
+ * or EOF if there are no matches before end of file.
+ */
 int fscanf(FILE* _Nonnull __fp, const char* _Nonnull __fmt, ...) __scanflike(2, 3);
+
 size_t fwrite(const void* _Nonnull __buf, size_t __size, size_t __count, FILE* _Nonnull __fp);
 __nodiscard int getc(FILE* _Nonnull __fp);
 __nodiscard int getchar(void);
-ssize_t getdelim(char* _Nullable * _Nonnull __line_ptr, size_t* _Nonnull __line_length_ptr, int __delimiter, FILE* _Nonnull __fp);
-ssize_t getline(char* _Nullable * _Nonnull __line_ptr, size_t* _Nonnull __line_length_ptr, FILE* _Nonnull __fp);
+
+/**
+ * [getdelim(2)](https://man7.org/linux/man-pages/man3/getdelim.3.html)
+ * reads a delimited chunk from the given file.
+ *
+ * The memory to be used (and the size of the allocation) are the first
+ * two arguments. Idiomatic code passes NULL on the first call,
+ * and reuses the buffer on successive calls (hence the need to know its length).
+ * Note in particular that the size of the allocation is generally _larger_
+ * than the length of the chunk returned (hence the need to use the return value).
+ *
+ * Returns the length of the chunk (excluding the terminating NUL),
+ * and returns -1 and sets `errno` on failure.
+ */
+ssize_t getdelim(char* _Nullable * _Nonnull __line_ptr, size_t* _Nonnull __allocated_size_ptr, int __delimiter, FILE* _Nonnull __fp);
+
+/**
+ * Equivalent to getdelim() with '\n' as the delimiter.
+ */
+ssize_t getline(char* _Nullable * _Nonnull __line_ptr, size_t* _Nonnull __allocated_size_ptr, FILE* _Nonnull __fp);
 
 void perror(const char* _Nullable __msg);
 int printf(const char* _Nonnull __fmt, ...) __printflike(1, 2);
@@ -128,10 +146,30 @@ int putchar(int __ch);
 int puts(const char* _Nonnull __s);
 int remove(const char* _Nonnull __path);
 void rewind(FILE* _Nonnull __fp);
+
+/**
+ * Equivalent to fscanf() with stdin as the file.
+ */
 int scanf(const char* _Nonnull __fmt, ...) __scanflike(1, 2);
+
 void setbuf(FILE* _Nonnull __fp, char* _Nullable __buf);
 int setvbuf(FILE* _Nonnull __fp, char* _Nullable __buf, int __mode, size_t __size);
+
+/**
+ * [sscanf(3)](https://man7.org/linux/man-pages/man3/sscanf.3.html)
+ * parses input from a string using a format string.
+ *
+ * Note that many sscanf() implementations, including Android's,
+ * call strlen() on the input which can lead to quadratic behavior on long strings.
+ * In particular, this means that if you're working with a file,
+ * you should prefer to call fscanf() rather than read a line into a string
+ * and then using sscanf().
+ *
+ * Returns the number of successful matches,
+ * or EOF if there are no matches before the end of the string.
+ */
 int sscanf(const char* _Nonnull __s, const char* _Nonnull __fmt, ...) __scanflike(2, 3);
+
 int ungetc(int __ch, FILE* _Nonnull __fp);
 int vfprintf(FILE* _Nonnull __fp, const char* _Nonnull __fmt, va_list __args) __printflike(2, 0);
 int vprintf(const char* _Nonnull __fp, va_list __args) __printflike(1, 0);
@@ -176,30 +214,31 @@ int rename(const char* _Nonnull __old_path, const char* _Nonnull __new_path);
  */
 int renameat(int __old_dir_fd, const char* _Nonnull __old_path, int __new_dir_fd, const char* _Nonnull __new_path);
 
+#if defined(__USE_GNU)
 /**
  * Flag for [renameat2(2)](https://man7.org/linux/man-pages/man2/renameat2.2.html)
  * to fail if the new path already exists.
  */
-#if defined(__USE_GNU)
 #define RENAME_NOREPLACE (1<<0)
 #endif
 
+#if defined(__USE_GNU)
 /**
  * Flag for [renameat2(2)](https://man7.org/linux/man-pages/man2/renameat2.2.html)
  * to atomically exchange the two paths.
  */
-#if defined(__USE_GNU)
 #define RENAME_EXCHANGE (1<<1)
 #endif
 
+#if defined(__USE_GNU)
 /**
  * Flag for [renameat2(2)](https://man7.org/linux/man-pages/man2/renameat2.2.html)
  * to create a union/overlay filesystem object.
  */
-#if defined(__USE_GNU)
 #define RENAME_WHITEOUT (1<<2)
 #endif
 
+#if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(30)
 /**
  * [renameat2(2)](https://man7.org/linux/man-pages/man2/renameat2.2.html) changes
  * the name or location of a file, interpreting relative paths using an fd,
@@ -209,7 +248,6 @@ int renameat(int __old_dir_fd, const char* _Nonnull __old_path, int __new_dir_fd
  *
  * Available since API level 30 when compiling with `_GNU_SOURCE`.
  */
-#if defined(__USE_GNU) && __BIONIC_AVAILABILITY_GUARD(30)
 int renameat2(int __old_dir_fd, const char* _Nonnull __old_path, int __new_dir_fd, const char* _Nonnull __new_path, unsigned __flags) __INTRODUCED_IN(30);
 #endif
 
@@ -221,19 +259,19 @@ __nodiscard long ftell(FILE* _Nonnull __fp);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fgetpos(FILE* _Nonnull __fp, fpos_t* _Nonnull __pos) __RENAME(fgetpos64) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fsetpos(FILE* _Nonnull __fp, const fpos_t* _Nonnull __pos) __RENAME(fsetpos64) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fseeko(FILE* _Nonnull __fp, off_t __offset, int __whence) __RENAME(fseeko64) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard off_t ftello(FILE* _Nonnull __fp) __RENAME(ftello64) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 /* If __read_fn and __write_fn are both nullptr, it will cause EINVAL */
 #if defined(__USE_BSD) && __BIONIC_AVAILABILITY_GUARD(24)
@@ -261,19 +299,19 @@ __nodiscard FILE* _Nullable funopen(const void* _Nullable __cookie,
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fgetpos64(FILE* _Nonnull __fp, fpos64_t* _Nonnull __pos) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fsetpos64(FILE* _Nonnull __fp, const fpos64_t* _Nonnull __pos) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 int fseeko64(FILE* _Nonnull __fp, off64_t __offset, int __whence) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard off64_t ftello64(FILE* _Nonnull __fp) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 /* If __read_fn and __write_fn are both nullptr, it will cause EINVAL */
 #if defined(__USE_BSD) && __BIONIC_AVAILABILITY_GUARD(24)
@@ -288,20 +326,19 @@ __nodiscard FILE* _Nullable fopen(const char* _Nonnull __path, const char* _Nonn
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard FILE* _Nullable fopen64(const char* _Nonnull __path, const char* _Nonnull __mode) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 FILE* _Nullable freopen(const char* _Nullable __path, const char* _Nonnull __mode, FILE* _Nonnull __fp);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 FILE* _Nullable freopen64(const char* _Nullable __path, const char* _Nonnull __mode, FILE* _Nonnull __fp) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 __nodiscard FILE* _Nullable tmpfile(void);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard FILE* _Nullable tmpfile64(void) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
-
+#endif
 
 int snprintf(char* __BIONIC_COMPLICATED_NULLNESS __buf, size_t __size, const char* _Nonnull __fmt, ...) __printflike(3, 4);
 int vfscanf(FILE* _Nonnull __fp, const char* _Nonnull __fmt, va_list __args) __scanflike(2, 0);
@@ -313,8 +350,7 @@ int vsscanf(const char* _Nonnull __s, const char* _Nonnull __fmt, va_list __args
 
 #if __BIONIC_AVAILABILITY_GUARD(26)
 char* _Nonnull ctermid(char* _Nullable __buf) __INTRODUCED_IN(26);
-#endif /* __BIONIC_AVAILABILITY_GUARD(26) */
-
+#endif
 
 __nodiscard FILE* _Nullable fdopen(int __fd, const char* _Nonnull __mode);
 __nodiscard int fileno(FILE* _Nonnull __fp);
@@ -328,33 +364,31 @@ __nodiscard int getchar_unlocked(void);
 int putc_unlocked(int __ch, FILE* _Nonnull __fp);
 int putchar_unlocked(int __ch);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard FILE* _Nullable fmemopen(void* _Nullable __buf, size_t __size, const char* _Nonnull __mode) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard FILE* _Nullable open_memstream(char* _Nonnull * _Nonnull __ptr, size_t* _Nonnull __size_ptr) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+__nodiscard FILE* _Nullable fmemopen(void* _Nullable __buf, size_t __size, const char* _Nonnull __mode);
+__nodiscard FILE* _Nullable open_memstream(char* _Nonnull * _Nonnull __ptr, size_t* _Nonnull __size_ptr);
 
 int  asprintf(char* _Nullable * _Nonnull __s_ptr, const char* _Nonnull __fmt, ...) __printflike(2, 3);
+
+/**
+ * fgetln() is a less portable and harder to use variant of getline().
+ * In particular, fgetln() does not guarantee a terminating NUL byte.
+ *
+ * New code should use getline().
+ */
 char* _Nullable fgetln(FILE* _Nonnull __fp, size_t* _Nonnull __length_ptr);
+
 int fpurge(FILE* _Nonnull __fp);
 void setbuffer(FILE* _Nonnull __fp, char* _Nullable __buf, int __size);
 int setlinebuf(FILE* _Nonnull __fp);
 int vasprintf(char* _Nullable * _Nonnull __s_ptr, const char* _Nonnull __fmt, va_list __args) __printflike(2, 0);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-void clearerr_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard int feof_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-__nodiscard int ferror_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+void clearerr_unlocked(FILE* _Nonnull __fp);
+__nodiscard int feof_unlocked(FILE* _Nonnull __fp);
+__nodiscard int ferror_unlocked(FILE* _Nonnull __fp);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 __nodiscard int fileno_unlocked(FILE* _Nonnull __fp) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 #define fropen(cookie, fn) funopen(cookie, fn, 0, 0, 0)
 #define fwopen(cookie, fn) funopen(cookie, 0, fn, 0, 0)

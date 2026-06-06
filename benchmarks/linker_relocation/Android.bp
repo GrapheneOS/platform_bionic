@@ -25,7 +25,6 @@
 // SUCH DAMAGE.
 
 package {
-    default_team: "trendy_team_native_tools_libraries",
     default_applicable_licenses: ["bionic_benchmarks_license"],
 }
 
@@ -61,11 +60,22 @@ cc_benchmark {
 }
 
 cc_defaults {
-    name: "linker_reloc_bench_binary",
-    defaults: ["bionic_spawn_benchmark_targets"],
+    name: "linker_reloc_bench_defaults",
+    defaults: [
+        "bionic_spawn_benchmark_targets",
+    ],
     header_libs: ["linker_reloc_bench_headers"],
+    include_dirs: [
+        // Needed for <private/bionic_asm.h>
+        "bionic/libc",
+    ],
     stl: "none",
     gtest: false,
+}
+
+cc_defaults {
+    name: "linker_reloc_bench_binary",
+    defaults: ["linker_reloc_bench_defaults"],
 
     compile_multilib: "both",
     multilib: {
@@ -80,12 +90,9 @@ cc_defaults {
 
 cc_defaults {
     name: "linker_reloc_bench_library",
-    defaults: ["bionic_spawn_benchmark_targets"],
-    header_libs: ["linker_reloc_bench_headers"],
-    stl: "none",
-    gtest: false,
-    relative_install_path: "linker-reloc-bench",
+    defaults: ["linker_reloc_bench_defaults"],
 
+    relative_install_path: "linker-reloc-bench",
     static: {
         enabled: false,
     },

@@ -150,22 +150,19 @@ TEST(time, mktime_10310929) {
 
 #if !defined(__LP64__)
   // 32-bit bionic has a signed 32-bit time_t.
-  ASSERT_EQ(-1, mktime(&tm));
-  ASSERT_ERRNO(EOVERFLOW);
+  ASSERT_ERRNO_FAILURE(EOVERFLOW, -1, mktime(&tm));
 #else
   // Everyone else should be using a signed 64-bit time_t.
   ASSERT_GE(sizeof(time_t) * 8, 64U);
 
   setenv("TZ", "America/Los_Angeles", 1);
   tzset();
-  errno = 0;
 
   // On the date/time specified by tm America/Los_Angeles
   // follows DST. But tm_isdst is set to 0, which forces
   // mktime to interpret that time as local standard, hence offset
   // is 8 hours, not 7.
-  ASSERT_EQ(static_cast<time_t>(4108348800U), mktime(&tm));
-  ASSERT_ERRNO(0);
+  ASSERT_ERRNO_SUCCESS(0, static_cast<time_t>(4108348800U), mktime(&tm));
 #endif
 }
 
@@ -187,13 +184,10 @@ TEST(time, mktime_EOVERFLOW) {
   // This will overflow for LP32.
   t.tm_year = INT_MAX;
 
-  errno = 0;
 #if !defined(__LP64__)
-  ASSERT_EQ(static_cast<time_t>(-1), mktime(&t));
-  ASSERT_ERRNO(EOVERFLOW);
+  ASSERT_ERRNO_FAILURE(EOVERFLOW, static_cast<time_t>(-1), mktime(&t));
 #else
-  ASSERT_EQ(static_cast<time_t>(67768036166016000U), mktime(&t));
-  ASSERT_ERRNO(0);
+  ASSERT_ERRNO_SUCCESS(0, static_cast<time_t>(67768036166016000U), mktime(&t));
 #endif
 
   // This will overflow for LP32 or LP64.
@@ -202,9 +196,7 @@ TEST(time, mktime_EOVERFLOW) {
   t.tm_mon = 11;
   t.tm_mday = 45;
 
-  errno = 0;
-  ASSERT_EQ(static_cast<time_t>(-1), mktime(&t));
-  ASSERT_ERRNO(EOVERFLOW);
+  ASSERT_ERRNO_FAILURE(EOVERFLOW, static_cast<time_t>(-1), mktime(&t));
 }
 
 TEST(time, mktime_invalid_tm_TZ_combination) {
@@ -219,9 +211,8 @@ TEST(time, mktime_invalid_tm_TZ_combination) {
 
   errno = 0;
 
-  EXPECT_EQ(static_cast<time_t>(-1), mktime(&t));
   // mktime sets errno to EOVERFLOW if result is unrepresentable.
-  EXPECT_ERRNO(EOVERFLOW);
+  EXPECT_ERRNO_FAILURE(EOVERFLOW, static_cast<time_t>(-1), mktime(&t));
 }
 
 // Transitions in the tzdata file are generated up to the year 2100. Testing
@@ -231,14 +222,11 @@ TEST(time, mktime_after_2100) {
 
 #if !defined(__LP64__)
   // 32-bit bionic has a signed 32-bit time_t.
-  ASSERT_EQ(-1, mktime(&tm));
-  ASSERT_ERRNO(EOVERFLOW);
+  ASSERT_ERRNO_FAILURE(EOVERFLOW, -1, mktime(&tm));
 #else
   setenv("TZ", "Europe/London", 1);
   tzset();
-  errno = 0;
-  ASSERT_EQ(static_cast<time_t>(5686156800U), mktime(&tm));
-  ASSERT_ERRNO(0);
+  ASSERT_ERRNO_SUCCESS(0, static_cast<time_t>(5686156800U), mktime(&tm));
 #endif
 }
 
@@ -484,6 +472,62 @@ TEST(time, strptime_P_p) {
   EXPECT_EQ(0, tm.tm_hour);
 }
 
+TEST(time, strptime_s) {
+  setenv("TZ", "UTC", 1);
+
+  struct tm tm;
+
+  // 0 + 1 --- trivial.
+  tm = {};
+  ASSERT_EQ('\0', *strptime("1", "%s", &tm));
+  EXPECT_EQ(70, tm.tm_year);
+  EXPECT_EQ(0, tm.tm_mon);
+  EXPECT_EQ(1, tm.tm_mday);
+  EXPECT_EQ(0, tm.tm_hour);
+  EXPECT_EQ(0, tm.tm_min);
+  EXPECT_EQ(1, tm.tm_sec);
+
+  // INT32_MAX (aka "time_t max" for ILP32).
+  tm = {};
+  ASSERT_EQ('\0', *strptime("2147483647", "%s", &tm));
+  EXPECT_EQ(138, tm.tm_year);
+  EXPECT_EQ(0, tm.tm_mon);
+  EXPECT_EQ(19, tm.tm_mday);
+  EXPECT_EQ(3, tm.tm_hour);
+  EXPECT_EQ(14, tm.tm_min);
+  EXPECT_EQ(7, tm.tm_sec);
+
+  // INT32_MAX + 1 (aka overflow for ILP32).
+  // This should be easy to detect because it'll be negative.
+  tm = {};
+#if defined(__LP64__)
+  ASSERT_EQ('\0', *strptime("2147483648", "%s", &tm));
+#else
+  ASSERT_EQ(nullptr, strptime("2147483648", "%s", &tm));
+#endif
+
+  // This wraps to 1 as an int32_t.
+  tm = {};
+#if defined(__LP64__)
+  ASSERT_EQ('\0', *strptime("4294967297", "%s", &tm));
+  EXPECT_EQ(206, tm.tm_year);
+  EXPECT_EQ(1, tm.tm_mon);
+  EXPECT_EQ(7, tm.tm_mday);
+  EXPECT_EQ(6, tm.tm_hour);
+  EXPECT_EQ(28, tm.tm_min);
+  EXPECT_EQ(17, tm.tm_sec);
+#else
+  ASSERT_EQ(nullptr, strptime("4294967297", "%s", &tm));
+#endif
+
+  // INT64_MAX (aka "time_t max" for LP64).
+  // This actually fails for LP64 too...
+  // ...but in localtime_r() because the year is too large.
+  // (Wolfram Alpha says this is 21 times the age of the universe!)
+  tm = {};
+  ASSERT_EQ(nullptr, strptime("9223372036854775807", "%s", &tm));
+}
+
 TEST(time, strptime_u) {
   setenv("TZ", "UTC", 1);
 
@@ -638,8 +682,7 @@ TEST(time, timer_create) {
 
   if (pid == 0) {
     // Timers are not inherited by the child.
-    ASSERT_EQ(-1, timer_delete(timer_id));
-    ASSERT_ERRNO(EINVAL);
+    ASSERT_ERRNO_FAILURE(EINVAL, -1, timer_delete(timer_id));
     _exit(0);
   }
 
@@ -802,16 +845,14 @@ TEST(time, timer_create_EINVAL) {
 
   // A SIGEV_SIGNAL timer failure is easy; that's the kernel's problem.
   timer_t timer_id;
-  ASSERT_EQ(-1, timer_create(kInvalidClock, nullptr, &timer_id));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, timer_create(kInvalidClock, nullptr, &timer_id));
 
   // A SIGEV_THREAD timer failure is more interesting because we have a thread
   // to clean up (https://issuetracker.google.com/340125671).
   sigevent se = {};
   se.sigev_notify = SIGEV_THREAD;
   se.sigev_notify_function = NoOpNotifyFunction;
-  ASSERT_EQ(-1, timer_create(kInvalidClock, &se, &timer_id));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, timer_create(kInvalidClock, &se, &timer_id));
 
   // timer_create() doesn't guarantee that the thread will be dead _before_
   // it returns because that would require extra synchronization that's
@@ -918,8 +959,7 @@ TEST(time, timer_delete_from_timer_thread) {
   // callback, verify that the thread actually completes.
   cur_time = time(NULL);
   while ((kill(tdd.tid, 0) != -1 || errno != ESRCH) && (time(NULL) - cur_time) < 5);
-  ASSERT_EQ(-1, kill(tdd.tid, 0));
-  ASSERT_ERRNO(ESRCH);
+  ASSERT_ERRNO_FAILURE(ESRCH, -1, kill(tdd.tid, 0));
 #endif
 }
 
@@ -974,10 +1014,8 @@ TEST(time, clock_gettime_CLOCK_BOOTTIME) {
 }
 
 TEST(time, clock_gettime_unknown) {
-  errno = 0;
   timespec ts;
-  ASSERT_EQ(-1, clock_gettime(-1, &ts));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, clock_gettime(-1, &ts));
 }
 
 TEST(time, clock_getres_CLOCK_REALTIME) {
@@ -1012,10 +1050,8 @@ TEST(time, clock_getres_CLOCK_BOOTTIME) {
 }
 
 TEST(time, clock_getres_unknown) {
-  errno = 0;
   timespec ts = { -1, -1 };
-  ASSERT_EQ(-1, clock_getres(-1, &ts));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, clock_getres(-1, &ts));
   ASSERT_EQ(-1, ts.tv_nsec);
   ASSERT_EQ(-1, ts.tv_sec);
 }
@@ -1072,10 +1108,8 @@ TEST(time, clock_getcpuclockid_ESRCH) {
 }
 
 TEST(time, clock_settime) {
-  errno = 0;
   timespec ts;
-  ASSERT_EQ(-1, clock_settime(-1, &ts));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, clock_settime(-1, &ts));
 }
 
 TEST(time, clock_nanosleep_EINVAL) {
@@ -1109,9 +1143,7 @@ TEST(time, nanosleep) {
 
 TEST(time, nanosleep_EINVAL) {
   timespec ts = {.tv_sec = -1};
-  errno = 0;
-  ASSERT_EQ(-1, nanosleep(&ts, nullptr));
-  ASSERT_ERRNO(EINVAL);
+  ASSERT_ERRNO_FAILURE(EINVAL, -1, nanosleep(&ts, nullptr));
 }
 
 TEST(time, bug_31938693) {
@@ -1197,15 +1229,59 @@ TEST(time, bug_31339449) {
 }
 
 TEST(time, asctime) {
-  const struct tm tm = {};
+  const tm tm = {};
   ASSERT_STREQ("Sun Jan  0 00:00:00 1900\n", asctime(&tm));
 }
 
 TEST(time, asctime_r) {
-  const struct tm tm = {};
+  const tm tm = {};
   char buf[256];
   ASSERT_EQ(buf, asctime_r(&tm, buf));
   ASSERT_STREQ("Sun Jan  0 00:00:00 1900\n", buf);
+}
+
+TEST(time, asctime_nullptr) {
+  tm* smuggled_null = nullptr;
+  char buf[256];
+  // I'd argue that the glibc behavior is more reasonable,
+  // but traditionally we've had the BSD behavior.
+  errno = 0;
+#if defined(__GLIBC__)
+  ASSERT_EQ(nullptr, asctime_r(smuggled_null, buf));
+#else
+  ASSERT_EQ(buf, asctime_r(smuggled_null, buf));
+  ASSERT_STREQ("??? ??? ?? ??:??:?? ????\n", buf);
+#endif
+  ASSERT_ERRNO(EINVAL);
+}
+
+TEST(time, asctime_bad_wday) {
+  // This is undefined behavior, but our traditional behavior is to substitute "???".
+  tm tm = { .tm_wday = -1 };
+  char buf[256];
+  ASSERT_EQ(buf, asctime_r(&tm, buf));
+  ASSERT_STREQ("??? Jan  0 00:00:00 1900\n", buf);
+  tm.tm_wday = 7;
+  ASSERT_EQ(buf, asctime_r(&tm, buf));
+  ASSERT_STREQ("??? Jan  0 00:00:00 1900\n", buf);
+}
+
+TEST(time, asctime_bad_mon) {
+  // This is undefined behavior, but our traditional behavior is to substitute "???".
+  tm tm = { .tm_mon = -1 };
+  char buf[256];
+  ASSERT_EQ(buf, asctime_r(&tm, buf));
+  ASSERT_STREQ("Sun ???  0 00:00:00 1900\n", buf);
+  tm.tm_mon = 12;
+  ASSERT_EQ(buf, asctime_r(&tm, buf));
+  ASSERT_STREQ("Sun ???  0 00:00:00 1900\n", buf);
+}
+
+TEST(time, asctime_bad_year) {
+  // This is undefined behavior, but our traditional behavior is to return NULL/EOVERFLOW.
+  tm tm = { .tm_year = 99999 };
+  char buf[256];
+  ASSERT_ERRNO_FAILURE(EOVERFLOW, nullptr, asctime_r(&tm, buf));
 }
 
 TEST(time, ctime) {

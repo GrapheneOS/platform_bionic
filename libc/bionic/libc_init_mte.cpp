@@ -57,7 +57,6 @@
 #include "sys/system_properties.h"
 #include "sysprop_helpers.h"
 
-#ifdef __aarch64__
 extern "C" const char* __gnu_basename(const char* path);
 
 static HeapTaggingLevel __get_memtag_level_from_note(const ElfW(Phdr) * phdr_start, size_t phdr_ct,
@@ -315,11 +314,6 @@ __attribute__((no_sanitize("hwaddress", "memtag"))) void __libc_init_mte_stack(v
     }
   }
 }
-
-#else   // __aarch64__
-void __libc_init_mte(const memtag_dynamic_entries_t*, const void*, size_t, uintptr_t) {}
-void __libc_init_mte_stack(void*) {}
-#endif  // __aarch64__
 
 bool __libc_mte_enabled() {
   return atomic_load(&__libc_shared_globals()->memtag_currently_on);

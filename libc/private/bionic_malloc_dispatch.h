@@ -38,6 +38,8 @@
 // Entry in malloc dispatch table.
 typedef void* (*MallocCalloc)(size_t, size_t);
 typedef void (*MallocFree)(void*);
+typedef void (*MallocFreeSized)(void*, size_t);
+typedef void (*MallocFreeAlignedSized)(void*, size_t, size_t);
 typedef struct mallinfo (*MallocMallinfo)();
 typedef void* (*MallocMalloc)(size_t);
 typedef int (*MallocMallocInfo)(int, FILE*);
@@ -45,6 +47,7 @@ typedef size_t (*MallocMallocUsableSize)(const void*);
 typedef void* (*MallocMemalign)(size_t, size_t);
 typedef int (*MallocPosixMemalign)(void**, size_t, size_t);
 typedef void* (*MallocRealloc)(void*, size_t);
+typedef void* (*MallocReallocArray)(void*, size_t, size_t);
 typedef int (*MallocIterate)(uintptr_t, size_t, void (*)(uintptr_t, size_t, void*), void*);
 typedef void (*MallocMallocDisable)();
 typedef void (*MallocMallocEnable)();
@@ -59,6 +62,8 @@ typedef void* (*MallocValloc)(size_t);
 struct MallocDispatch {
   MallocCalloc calloc;
   MallocFree free;
+  MallocFreeSized free_sized;
+  MallocFreeAlignedSized free_aligned_sized;
   MallocMallinfo mallinfo;
   MallocMalloc malloc;
   MallocMallocUsableSize malloc_usable_size;
@@ -68,6 +73,7 @@ struct MallocDispatch {
   MallocPvalloc pvalloc;
 #endif
   MallocRealloc realloc;
+  MallocReallocArray reallocarray;
 #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
   MallocValloc valloc;
 #endif

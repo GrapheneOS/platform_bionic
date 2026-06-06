@@ -31,29 +31,25 @@
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 char* _Nullable __getcwd_chk(char* _Nullable, size_t, size_t) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-ssize_t __pread_chk(int, void* _Nonnull, size_t, off_t, size_t) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+ssize_t __pread_chk(int, void* _Nonnull, size_t, off_t, size_t);
 
 ssize_t __pread_real(int, void* _Nonnull, size_t, off_t) __RENAME(pread);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-ssize_t __pread64_chk(int, void* _Nonnull, size_t, off64_t, size_t) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+ssize_t __pread64_chk(int, void* _Nonnull, size_t, off64_t, size_t);
 
 ssize_t __pread64_real(int, void* _Nonnull, size_t, off64_t) __RENAME(pread64);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 ssize_t __pwrite_chk(int, const void* _Nonnull, size_t, off_t, size_t) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 ssize_t __pwrite_real(int, const void* _Nonnull, size_t, off_t) __RENAME(pwrite);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 ssize_t __pwrite64_chk(int, const void* _Nonnull, size_t, off64_t, size_t) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
 ssize_t __pwrite64_real(int, const void* _Nonnull, size_t, off64_t) __RENAME(pwrite64);
 
@@ -61,15 +57,11 @@ ssize_t __read_chk(int, void* __BIONIC_COMPLICATED_NULLNESS, size_t, size_t);
 
 #if __BIONIC_AVAILABILITY_GUARD(24)
 ssize_t __write_chk(int, const void* __BIONIC_COMPLICATED_NULLNESS, size_t, size_t) __INTRODUCED_IN(24);
-#endif /* __BIONIC_AVAILABILITY_GUARD(24) */
+#endif
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-ssize_t __readlink_chk(const char* _Nonnull, char* _Nonnull, size_t, size_t) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+ssize_t __readlink_chk(const char* _Nonnull, char* _Nonnull, size_t, size_t);
 
-#if __BIONIC_AVAILABILITY_GUARD(23)
-ssize_t __readlinkat_chk(int dirfd, const char* _Nonnull, char* _Nonnull, size_t, size_t) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+ssize_t __readlinkat_chk(int dirfd, const char* _Nonnull, char* _Nonnull, size_t, size_t);
 
 #if defined(__BIONIC_FORTIFY)
 
@@ -94,7 +86,7 @@ ssize_t __readlinkat_chk(int dirfd, const char* _Nonnull, char* _Nonnull, size_t
 
 __BIONIC_FORTIFY_INLINE
 char* _Nullable getcwd(char* const _Nullable __pass_object_size buf, size_t size)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_objectsize(size, __bos(buf), getcwd) {
 #if __ANDROID_API__ >= 24 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
     size_t bos = __bos(buf);
@@ -109,10 +101,10 @@ char* _Nullable getcwd(char* const _Nullable __pass_object_size buf, size_t size
 #if !defined(__USE_FILE_OFFSET64)
 __BIONIC_FORTIFY_INLINE
 ssize_t pread(int fd, void* const _Nonnull __pass_object_size0 buf, size_t count, off_t offset)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, pread)
         __error_if_overflows_objectsize(count, __bos0(buf), pread) {
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
     size_t bos = __bos0(buf);
 
     if (!__bos_trivially_ge_no_overflow(bos, count)) {
@@ -125,10 +117,10 @@ ssize_t pread(int fd, void* const _Nonnull __pass_object_size0 buf, size_t count
 
 __BIONIC_FORTIFY_INLINE
 ssize_t pread64(int fd, void* const _Nonnull __pass_object_size0 buf, size_t count, off64_t offset)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, pread64)
         __error_if_overflows_objectsize(count, __bos0(buf), pread64) {
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
     size_t bos = __bos0(buf);
 
     if (!__bos_trivially_ge_no_overflow(bos, count)) {
@@ -141,7 +133,7 @@ ssize_t pread64(int fd, void* const _Nonnull __pass_object_size0 buf, size_t cou
 #if !defined(__USE_FILE_OFFSET64)
 __BIONIC_FORTIFY_INLINE
 ssize_t pwrite(int fd, const void* const _Nonnull __pass_object_size0 buf, size_t count, off_t offset)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, pwrite)
         __error_if_overflows_objectsize(count, __bos0(buf), pwrite) {
 #if __ANDROID_API__ >= 24 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
@@ -157,7 +149,7 @@ ssize_t pwrite(int fd, const void* const _Nonnull __pass_object_size0 buf, size_
 
 __BIONIC_FORTIFY_INLINE
 ssize_t pwrite64(int fd, const void* const _Nonnull __pass_object_size0 buf, size_t count, off64_t offset)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, pwrite64)
         __error_if_overflows_objectsize(count, __bos0(buf), pwrite64) {
 #if __ANDROID_API__ >= 24 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
@@ -172,7 +164,7 @@ ssize_t pwrite64(int fd, const void* const _Nonnull __pass_object_size0 buf, siz
 
 __BIONIC_FORTIFY_INLINE
 ssize_t read(int fd, void* const __BIONIC_COMPLICATED_NULLNESS __pass_object_size0 buf, size_t count)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, read)
         __error_if_overflows_objectsize(count, __bos0(buf), read) {
 #if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
@@ -187,7 +179,7 @@ ssize_t read(int fd, void* const __BIONIC_COMPLICATED_NULLNESS __pass_object_siz
 
 __BIONIC_FORTIFY_INLINE
 ssize_t write(int fd, const void* const __BIONIC_COMPLICATED_NULLNESS __pass_object_size0 buf, size_t count)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(count, write)
         __error_if_overflows_objectsize(count, __bos0(buf), write) {
 #if __ANDROID_API__ >= 24 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
@@ -202,10 +194,10 @@ ssize_t write(int fd, const void* const __BIONIC_COMPLICATED_NULLNESS __pass_obj
 
 __BIONIC_FORTIFY_INLINE
 ssize_t readlink(const char* _Nonnull path, char* _Nonnull const __pass_object_size buf, size_t size)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(size, readlink)
         __error_if_overflows_objectsize(size, __bos(buf), readlink) {
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
     size_t bos = __bos(buf);
 
     if (!__bos_trivially_ge_no_overflow(bos, size)) {
@@ -217,10 +209,10 @@ ssize_t readlink(const char* _Nonnull path, char* _Nonnull const __pass_object_s
 
 __BIONIC_FORTIFY_INLINE
 ssize_t readlinkat(int dirfd, const char* _Nonnull path, char* const _Nonnull __pass_object_size buf, size_t size)
-        __overloadable
+        __fortify_overload
         __error_if_overflows_ssizet(size, readlinkat)
         __error_if_overflows_objectsize(size, __bos(buf), readlinkat) {
-#if __ANDROID_API__ >= 23 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
+#if __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
     size_t bos = __bos(buf);
 
     if (!__bos_trivially_ge_no_overflow(bos, size)) {

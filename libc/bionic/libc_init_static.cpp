@@ -40,7 +40,6 @@
 #include "libc_init_common.h"
 #include "platform/bionic/macros.h"
 #include "platform/bionic/page.h"
-#include "platform/bionic/reserved_signals.h"
 #include "private/KernelArgumentBlock.h"
 #include "private/bionic_call_ifunc_resolver.h"
 #include "private/bionic_elf_tls.h"
@@ -148,18 +147,9 @@ static void layout_static_tls(KernelArgumentBlock& args) {
   layout.finish_layout();
 }
 
-void __libc_init_profiling_handlers() {
-  // The dynamic variant of this function is more interesting, but this
-  // at least ensures that static binaries aren't killed by the kernel's
-  // default disposition for these two real-time signals that would have
-  // handlers installed if this was a dynamic binary.
-  signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
-  signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
-}
-
 __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
-    KernelArgumentBlock& args, void* raw_args __unused, void (*onexit)(void) __unused,
-    int (*slingshot)(int, char**, char**), structors_array_t const* const structors,
+    KernelArgumentBlock& args, void* raw_args [[maybe_unused]],
+    int (*main)(int, char**, char**), structors_array_t const* const structors,
     bionic_tcb* temp_tcb) {
   BIONIC_STOP_UNWIND;
 
@@ -171,7 +161,7 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
   layout_static_tls(args);
   __libc_init_main_thread_final();
   __libc_init_common();
-#if !__has_feature(hwaddress_sanitizer)
+#if defined(__aarch64__) && !__has_feature(hwaddress_sanitizer)
   __libc_init_mte(/*memtag_dynamic_entries=*/nullptr,
                   reinterpret_cast<ElfW(Phdr)*>(getauxval(AT_PHDR)), getauxval(AT_PHNUM),
                   /*load_bias = */ 0);
@@ -179,14 +169,10 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
 #endif
   __libc_init_scudo();
   __libc_globals.mutate(__libc_init_malloc);
-  __libc_init_profiling_handlers();
   __libc_init_fork_handler();
 
   call_ifunc_resolvers();
   apply_gnu_relro();
-
-  // Several Linux ABIs don't pass the onexit pointer, and the ones that
-  // do never use it.  Therefore, we ignore it.
 
   call_array(structors->preinit_array, structors->preinit_array_count, args.argc, args.argv,
              args.envp);
@@ -198,11 +184,14 @@ __attribute__((no_sanitize("memtag"))) __noreturn static void __real_libc_init(
   if (structors->fini_array_count > 0) {
     __cxa_atexit(call_fini_array, const_cast<structors_array_t*>(structors), nullptr);
   }
-#if !__has_feature(hwaddress_sanitizer)
+#if defined(__aarch64__) && !__has_feature(hwaddress_sanitizer)
   __libc_init_mte_late();
 #endif
 
-  exit(slingshot(args.argc, args.argv, args.envp));
+  // Wait until everything is initialized before enabled systracing.
+  __get_bionic_tls().bionic_systrace_enabled = true;
+
+  exit(main(args.argc, args.argv, args.envp));
 }
 
 extern "C" void __hwasan_init_static();
@@ -212,7 +201,7 @@ extern "C" void __hwasan_init_static();
 // The 'structors' parameter contains pointers to various initializer
 // arrays that must be run before the program's 'main' routine is launched.
 __attribute__((no_sanitize("hwaddress", "memtag"))) __noreturn void __libc_init(
-    void* raw_args, void (*onexit)(void) __unused, int (*slingshot)(int, char**, char**),
+    void* raw_args, void*, int (*main)(int, char**, char**),
     structors_array_t const* const structors) {
   // We _really_ don't want the compiler to call memset() here,
   // but it's done so before for riscv64 (http://b/365618934),
@@ -232,7 +221,7 @@ __attribute__((no_sanitize("hwaddress", "memtag"))) __noreturn void __libc_init(
   // We are ready to run HWASan-instrumented code, proceed with libc initialization...
 #endif
 
-  __real_libc_init(args, raw_args, onexit, slingshot, structors, &temp_tcb);
+  __real_libc_init(args, raw_args, main, structors, &temp_tcb);
 }
 
 static int g_target_sdk_version{__ANDROID_API__};

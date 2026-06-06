@@ -1,5 +1,4 @@
 package {
-    default_team: "trendy_team_native_tools_libraries",
     default_applicable_licenses: ["bionic_libfdtrack_license"],
 }
 
@@ -42,6 +41,7 @@ cc_library_shared {
 
 cc_test {
     name: "fdtrack_test",
+    isolated: true,
     srcs: ["fdtrack_test.cpp"],
     whole_static_libs: ["libBionicCtsGtestMain"],
     static_libs: ["liblog"],

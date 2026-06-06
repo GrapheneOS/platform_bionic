@@ -222,24 +222,6 @@ New libc functions in N (API level 24):
 New libc behavior in N (API level 24):
   * `sem_wait` now returns EINTR when interrupted by a signal.
 
-New libc functions in M (API level 23):
-  * <dirent.h> `telldir`, `seekdir`.
-  * <malloc.h> `malloc_info`.
-  * <netdb.h> `gethostbyaddr_r`, `gethostbyname2_r`.
-  * <pthread.h> `pthread_rwlockattr_getkind_np`/`pthread_rwlockattr_setkind_np`.
-  * <pty.h> `forkpty`, `openpty`.
-  * <signal.h> `sigqueue`, `sigtimedwait`, `sigwaitinfo`.
-  * <stdio.h> `fmemopen`, `open_memstream`, `feof_unlocked`, `ferror_unlocked`, `clearerr_unlocked`.
-  * <stdio_ext.h> `__flbf`, `__freadable`, `__fsetlocking`, `__fwritable`, `__fbufsize`, `__fpending`, `_flushlbf`, `__fpurge`.
-  * <stdlib.h> `mkostemp`/`mkostemps`, `lcong48`.
-  * <string.h> `basename`, `strerror_l`, `strerror_r`, `mempcpy`.
-  * <sys/sysinfo.h> `get_nprocs_conf`/`get_nprocs`, `get_phys_pages`, `get_avphys_pages`.
-  * <sys/uio.h> `process_vm_readv`/`process_vm_writev`.
-  * `clock_getcpuclockid`, `login_tty`, `mkfifoat`, `posix_madvise`, `sethostname`, `strcasecmp_l`/`strncasecmp_l`.
-  * <wchar.h> `open_wmemstream`, `wcscasecmp_l`/`wcsncasecmp_l`, `wmempcpy`.
-  * all of <error.h>.
-  * re-introduced various <resolv.h> functions: `ns_format_ttl`, `ns_get16`, `ns_get32`, `ns_initparse`, `ns_makecanon`, `ns_msg_getflag`, `ns_name_compress`, `ns_name_ntol`, `ns_name_ntop`, `ns_name_pack`, `ns_name_pton`, `ns_name_rollback`, `ns_name_skip`, `ns_name_uncompress`, `ns_name_unpack`, `ns_parserr`, `ns_put16`, `ns_put32`, `ns_samename`, `ns_skiprr`, `ns_sprintrr`, and `ns_sprintrrf`.
-
 
 ### libm
 
@@ -249,10 +231,6 @@ Current libm symbols: https://android.googlesource.com/platform/bionic/+/main/li
 
 New libm functions in O (API level 26):
   * <complex.h> `clog`/`clogf`, `cpow`/`cpowf` functions.
-
-New libm functions in M (API level 23):
-  * <complex.h> `cabs`, `carg`, `cimag`, `cacos`, `cacosh`, `casin`, `casinh`, `catan`, `catanh`, `ccos`, `ccosh`, `cexp`, `conj`, `cproj`, `csin`, `csinh`, `csqrt`, `ctan`, `ctanh`, `creal`, `cabsf`, `cargf`, `cimagf`, `cacosf`, `cacoshf`, `casinf`, `casinhf`, `catanf`, `catanhf`, `ccosf`, `ccoshf`, `cexpf`, `conjf`, `cprojf`, `csinf`, `csinhf`, `csqrtf`, `ctanf`, `ctanhf`, `crealf`, `cabsl`, `cprojl`, `csqrtl`.
-  * <math.h> `lgammal_r`.
 
 
 ## Target API level behavioral differences

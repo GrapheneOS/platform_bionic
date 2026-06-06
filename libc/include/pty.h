@@ -46,12 +46,8 @@ __BEGIN_DECLS
  * size settings.
  *
  * Returns 0 on success and returns -1 and sets `errno` on failure.
- *
- * Available since API level 23.
  */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int openpty(int* _Nonnull __pty_fd, int* _Nonnull __tty_fd, char* _Nullable __tty_name, const struct termios* _Nullable __termios_ptr, const struct winsize* _Nullable __winsize_ptr) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int openpty(int* _Nonnull __pty_fd, int* _Nonnull __tty_fd, char* _Nullable __tty_name, const struct termios* _Nullable __termios_ptr, const struct winsize* _Nullable __winsize_ptr);
 
 /**
  * [forkpty(3)](https://man7.org/linux/man-pages/man3/forkpty.3.html) creates
@@ -59,11 +55,7 @@ int openpty(int* _Nonnull __pty_fd, int* _Nonnull __tty_fd, char* _Nullable __tt
  *
  * Returns 0 in the child/the pid of the child in the parent on success,
  * and returns -1 and sets `errno` on failure.
- *
- * Available since API level 23.
  */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int forkpty(int* _Nonnull __parent_pty_fd, char* _Nullable __child_tty_name, const struct termios* _Nullable __termios_ptr, const struct winsize* _Nullable __winsize_ptr) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int forkpty(int* _Nonnull __parent_pty_fd, char* _Nullable __child_tty_name, const struct termios* _Nullable __termios_ptr, const struct winsize* _Nullable __winsize_ptr);
 
 __END_DECLS

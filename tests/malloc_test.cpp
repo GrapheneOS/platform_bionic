@@ -73,9 +73,7 @@
 
 TEST(malloc, malloc_overflow) {
   SKIP_WITH_HWASAN;
-  errno = 0;
-  ASSERT_EQ(nullptr, malloc(SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, malloc(SIZE_MAX));
 }
 
 TEST(malloc, calloc_mem_init_disabled) {
@@ -98,25 +96,15 @@ TEST(malloc, calloc_mem_init_disabled) {
 
 TEST(malloc, calloc_illegal) {
   SKIP_WITH_HWASAN;
-  errno = 0;
-  ASSERT_EQ(nullptr, calloc(-1, 100));
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, calloc(-1, 100));
 }
 
 TEST(malloc, calloc_overflow) {
   SKIP_WITH_HWASAN;
-  errno = 0;
-  ASSERT_EQ(nullptr, calloc(1, SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
-  errno = 0;
-  ASSERT_EQ(nullptr, calloc(SIZE_MAX, SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
-  errno = 0;
-  ASSERT_EQ(nullptr, calloc(2, SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
-  errno = 0;
-  ASSERT_EQ(nullptr, calloc(SIZE_MAX, 2));
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, calloc(1, SIZE_MAX));
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, calloc(SIZE_MAX, SIZE_MAX));
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, calloc(2, SIZE_MAX));
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, calloc(SIZE_MAX, 2));
 }
 
 TEST(malloc, memalign_overflow) {
@@ -136,14 +124,10 @@ TEST(malloc, memalign_non_power2) {
 
 TEST(malloc, realloc_overflow) {
   SKIP_WITH_HWASAN;
-  errno = 0;
-  ASSERT_EQ(nullptr, realloc(nullptr, SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, realloc(nullptr, SIZE_MAX));
   void* ptr = malloc(100);
   ASSERT_TRUE(ptr != nullptr);
-  errno = 0;
-  ASSERT_EQ(nullptr, realloc(ptr, SIZE_MAX));
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, realloc(ptr, SIZE_MAX));
   free(ptr);
 }
 
@@ -427,10 +411,8 @@ TEST(malloc, verify_alignment) {
 
 TEST(malloc, mallopt_smoke) {
 #if defined(__BIONIC__)
-  errno = 0;
-  ASSERT_EQ(0, mallopt(-1000, 1));
   // mallopt doesn't set errno.
-  ASSERT_ERRNO(0);
+  ASSERT_ERRNO_FAILURE(0, 0, mallopt(-1000, 1));
 #else
   GTEST_SKIP() << "bionic-only test";
 #endif
@@ -463,6 +445,15 @@ TEST(malloc, mallopt_purge_all) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN << "hwasan does not implement mallopt";
   ASSERT_EQ(1, mallopt(M_PURGE_ALL, 0));
+#else
+  GTEST_SKIP() << "bionic-only test";
+#endif
+}
+
+TEST(malloc, mallopt_purge_fast) {
+#if defined(__BIONIC__)
+  SKIP_WITH_HWASAN << "hwasan does not implement mallopt";
+  ASSERT_EQ(1, mallopt(M_PURGE_FAST, 0));
 #else
   GTEST_SKIP() << "bionic-only test";
 #endif
@@ -506,41 +497,12 @@ TEST(malloc, mallopt_unique_params) {
 #endif
 }
 
-#if defined(__BIONIC__)
-static void GetAllocatorVersion(bool* allocator_scudo) {
-  TemporaryFile tf;
-  ASSERT_TRUE(tf.fd != -1);
-  FILE* fp = fdopen(tf.fd, "w+");
-  tf.release();
-  ASSERT_TRUE(fp != nullptr);
-  if (malloc_info(0, fp) != 0) {
-    *allocator_scudo = false;
-    return;
-  }
-  ASSERT_EQ(0, fclose(fp));
-
-  std::string contents;
-  ASSERT_TRUE(android::base::ReadFileToString(tf.path, &contents));
-
-  tinyxml2::XMLDocument doc;
-  ASSERT_EQ(tinyxml2::XML_SUCCESS, doc.Parse(contents.c_str()));
-
-  auto root = doc.FirstChildElement();
-  ASSERT_NE(nullptr, root);
-  ASSERT_STREQ("malloc", root->Name());
-  std::string version(root->Attribute("version"));
-  *allocator_scudo = (version == "scudo-1");
-}
-#endif
-
 TEST(malloc, mallopt_scudo_only_options) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN << "hwasan does not implement mallopt";
-  bool allocator_scudo;
-  GetAllocatorVersion(&allocator_scudo);
-  if (!allocator_scudo) {
-    GTEST_SKIP() << "scudo allocator only test";
-  }
+
+  SKIP_WITHOUT_SCUDO << "scudo allocator only test";
+
   ASSERT_EQ(1, mallopt(M_CACHE_COUNT_MAX, 100));
   ASSERT_EQ(1, mallopt(M_CACHE_SIZE_MAX, 1024 * 1024 * 2));
   ASSERT_EQ(1, mallopt(M_TSDS_COUNT_MAX, 8));
@@ -551,17 +513,15 @@ TEST(malloc, mallopt_scudo_only_options) {
 
 TEST(malloc, reallocarray_overflow) {
 #if HAVE_REALLOCARRAY
+  SKIP_WITH_HWASAN;
+
   // Values that cause overflow to a result small enough (8 on LP64) that malloc would "succeed".
   size_t a = static_cast<size_t>(INTPTR_MIN + 4);
   size_t b = 2;
 
-  errno = 0;
-  ASSERT_TRUE(reallocarray(nullptr, a, b) == nullptr);
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, reallocarray(nullptr, a, b));
 
-  errno = 0;
-  ASSERT_TRUE(reallocarray(nullptr, b, a) == nullptr);
-  ASSERT_ERRNO(ENOMEM);
+  ASSERT_ERRNO_FAILURE(ENOMEM, nullptr, reallocarray(nullptr, b, a));
 #else
   GTEST_SKIP() << "reallocarray not available";
 #endif
@@ -720,14 +680,11 @@ bool IsDynamic() {
 TEST(android_mallopt, init_zygote_child_profiling) {
 #if defined(__BIONIC__)
   // Successful call.
-  errno = 0;
   if (IsDynamic()) {
-    EXPECT_EQ(true, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
-    EXPECT_ERRNO(0);
+    EXPECT_ERRNO_SUCCESS(0, true, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
   } else {
     // Not supported in static executables.
-    EXPECT_EQ(false, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
-    EXPECT_ERRNO(ENOTSUP);
+    EXPECT_ERRNO_FAILURE(ENOTSUP, false, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
   }
 
   // Unexpected arguments rejected.
@@ -861,8 +818,10 @@ TEST(android_mallopt, set_allocation_limit_realloc_increase) {
   memory = realloc(memory, 80 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
   // Now push past limit.
-  memory = realloc(memory, 130 * 1024 * 1024);
-  ASSERT_TRUE(memory == nullptr);
+  void* new_memory = realloc(memory, 130 * 1024 * 1024);
+  ASSERT_TRUE(new_memory == nullptr);
+  // The original pointer should still be valid, so free it.
+  free(memory);
 
   VerifyMaxPointers(max_pointers);
 #else
@@ -1045,11 +1004,8 @@ void TestHeapZeroing(int num_iterations, int (*get_alloc_size)(int iteration)) {
 TEST(malloc, zero_init) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN << "hwasan does not implement mallopt";
-  bool allocator_scudo;
-  GetAllocatorVersion(&allocator_scudo);
-  if (!allocator_scudo) {
-    GTEST_SKIP() << "scudo allocator only test";
-  }
+
+  SKIP_WITHOUT_SCUDO << "scudo allocator only test";
 
   mallopt(M_BIONIC_ZERO_INIT, 1);
 
@@ -1113,11 +1069,7 @@ TEST(malloc, allocation_slack) {
 #if defined(__BIONIC__)
   SKIP_WITH_NATIVE_BRIDGE;  // http://b/189606147
 
-  bool allocator_scudo;
-  GetAllocatorVersion(&allocator_scudo);
-  if (!allocator_scudo) {
-    GTEST_SKIP() << "scudo allocator only test";
-  }
+  SKIP_WITHOUT_SCUDO << "scudo allocator only test";
 
   // Test that older target SDK levels let you access a few bytes off the end of
   // a large allocation.
@@ -1152,16 +1104,59 @@ TEST(malloc, realloc_mte_crash_b206701345) {
   }
 }
 
+// Verify mismatched alloc/dealloc pairings do not abort.
+TEST(malloc, mismatch_types_no_death) {
+  // new/free does not abort
+  int* pointer;
+  android::base::DoNotOptimize(pointer = new int);
+  free(pointer);
+
+  // malloc/delete does not abort
+  android::base::DoNotOptimize(pointer = reinterpret_cast<int*>(malloc(sizeof(int))));
+  ASSERT_TRUE(pointer != nullptr);
+  delete pointer;
+
+  // Aligned allocate/realloc does not abort
+  void* aligned;
+  android::base::DoNotOptimize(aligned = memalign(512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  ASSERT_EQ(0, posix_memalign(&aligned, 512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  android::base::DoNotOptimize(aligned = aligned_alloc(512, 1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+#if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
+  android::base::DoNotOptimize(aligned = pvalloc(1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+
+  android::base::DoNotOptimize(aligned = valloc(1024));
+  ASSERT_TRUE(aligned != nullptr);
+  android::base::DoNotOptimize(aligned = realloc(aligned, 4096));
+  ASSERT_TRUE(aligned != nullptr);
+  free(aligned);
+#endif
+}
+
 TEST(android_mallopt, get_decay_time_enabled_errors) {
 #if defined(__BIONIC__)
-  errno = 0;
-  EXPECT_FALSE(android_mallopt(M_GET_DECAY_TIME_ENABLED, nullptr, sizeof(bool)));
-  EXPECT_ERRNO(EINVAL);
+  EXPECT_ERRNO_FAILURE(EINVAL, false, android_mallopt(M_GET_DECAY_TIME_ENABLED, nullptr, sizeof(bool)));
 
-  errno = 0;
   int value;
-  EXPECT_FALSE(android_mallopt(M_GET_DECAY_TIME_ENABLED, &value, sizeof(value)));
-  EXPECT_ERRNO(EINVAL);
+  EXPECT_ERRNO_FAILURE(EINVAL, false, android_mallopt(M_GET_DECAY_TIME_ENABLED, &value, sizeof(value)));
 #else
   GTEST_SKIP() << "bionic-only test";
 #endif

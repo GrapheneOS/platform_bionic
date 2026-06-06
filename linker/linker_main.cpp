@@ -71,11 +71,6 @@ static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_cou
 
 static void set_bss_vma_name(soinfo* si);
 
-void __libc_init_mte(const memtag_dynamic_entries_t* memtag_dynamic_entries, const void* phdr_start,
-                     size_t phdr_count, uintptr_t load_bias);
-
-void __libc_init_mte_stack(void* stack_top);
-
 static void __linker_cannot_link(const char* argv0) {
   __linker_error("CANNOT LINK EXECUTABLE \"%s\": %s", argv0, linker_get_error_buffer());
 }
@@ -232,9 +227,9 @@ static ExecutableInfo get_executable_info(const char* arg_path) {
   // Stat "/proc/self/exe" instead of executable_path because
   // the executable could be unlinked by this point and it should
   // not cause a crash (see http://b/31084669)
-  if (TEMP_FAILURE_RETRY(stat(exe_path, &result.file_stat) == -1)) {
+  if (TEMP_FAILURE_RETRY(stat(exe_path, &result.file_stat)) == -1) {
     // Fallback to argv[0] for the case where /proc isn't available
-    if (TEMP_FAILURE_RETRY(stat(arg_path, &result.file_stat) == -1)) {
+    if (TEMP_FAILURE_RETRY(stat(arg_path, &result.file_stat)) == -1) {
       async_safe_fatal("unable to stat either \"/proc/self/exe\" or \"%s\": %m", arg_path);
     }
     exe_path = arg_path;
@@ -458,8 +453,7 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   for (const ElfW(Dyn)* d = si->dynamic; d->d_tag != DT_NULL; ++d) {
     if (d->d_tag == DT_NEEDED) {
-      const char* name = fix_dt_needed(si->get_string(d->d_un.d_val), si->get_realpath());
-      needed_library_name_list.push_back(name);
+      needed_library_name_list.push_back(si->get_string(d->d_un.d_val));
     }
   }
 

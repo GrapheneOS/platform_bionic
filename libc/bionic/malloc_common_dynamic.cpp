@@ -104,31 +104,31 @@ static constexpr char kDebugPropertyOptions[] = "libc.debug.malloc.options";
 static constexpr char kDebugPropertyProgram[] = "libc.debug.malloc.program";
 static constexpr char kDebugEnvOptions[] = "LIBC_DEBUG_MALLOC_OPTIONS";
 
-typedef void (*finalize_func_t)();
-typedef bool (*init_func_t)(const MallocDispatch*, bool*, const char*);
-typedef void (*get_malloc_leak_info_func_t)(uint8_t**, size_t*, size_t*, size_t*, size_t*);
-typedef void (*free_malloc_leak_info_func_t)(uint8_t*);
-typedef bool (*write_malloc_leak_info_func_t)(FILE*);
-typedef ssize_t (*malloc_backtrace_func_t)(void*, uintptr_t*, size_t);
+typedef bool (*InitializeFuncType)(const MallocDispatch*, bool*, const char*);
+typedef void (*FinalizeFuncType)();
+typedef void (*GetMallocLeakInfoFuncType)(uint8_t**, size_t*, size_t*, size_t*, size_t*);
+typedef void (*FreeMallocLeakInfoFuncType)(uint8_t*);
+typedef bool (*WriteMallocLeakInfoFuncType)(FILE*);
+typedef ssize_t (*MallocBacktraceFuncType)(void*, uintptr_t*, size_t);
 
-enum FunctionEnum : uint8_t {
-  FUNC_INITIALIZE,
-  FUNC_FINALIZE,
-  FUNC_GET_MALLOC_LEAK_INFO,
-  FUNC_FREE_MALLOC_LEAK_INFO,
-  FUNC_MALLOC_BACKTRACE,
-  FUNC_WRITE_LEAK_INFO,
-  FUNC_LAST,
+struct MallocExtrasDispatch {
+  InitializeFuncType initialize;
+  FinalizeFuncType finalize;
+  GetMallocLeakInfoFuncType get_malloc_leak_info;
+  FreeMallocLeakInfoFuncType free_malloc_leak_info;
+  WriteMallocLeakInfoFuncType write_malloc_leak_info;
+  MallocBacktraceFuncType malloc_backtrace;
 };
-static void* gFunctions[FUNC_LAST];
+
+static MallocExtrasDispatch gMallocExtrasDispatch = {};
 
 extern "C" int __cxa_atexit(void (*func)(void *), void *arg, void *dso);
 
-template<typename FunctionType>
-static bool InitMallocFunction(void* malloc_impl_handler, FunctionType* func, const char* prefix, const char* suffix) {
-  char symbol[128];
-  snprintf(symbol, sizeof(symbol), "%s_%s", prefix, suffix);
-  *func = reinterpret_cast<FunctionType>(dlsym(malloc_impl_handler, symbol));
+template <typename FunctionType>
+inline bool InitMallocFunction(void* impl_handle, FunctionType* func, const char* symbol,
+                               char* suffix_start, const char* suffix) {
+  strcpy(suffix_start, suffix);
+  *func = reinterpret_cast<FunctionType>(dlsym(impl_handle, symbol));
   if (*func == nullptr) {
     error_log("%s: dlsym(\"%s\") failed", getprogname(), symbol);
     return false;
@@ -136,61 +136,116 @@ static bool InitMallocFunction(void* malloc_impl_handler, FunctionType* func, co
   return true;
 }
 
-static bool InitMallocFunctions(void* impl_handler, MallocDispatch* table, const char* prefix) {
-  if (!InitMallocFunction<MallocFree>(impl_handler, &table->free, prefix, "free")) {
+static bool InitMallocExtras(void* impl_handle, const char* symbol, char* suffix_start) {
+  // It is presumed that the last library that is loaded will be the set of extra
+  // functions used.
+  if (!InitMallocFunction<InitializeFuncType>(impl_handle, &gMallocExtrasDispatch.initialize,
+                                              symbol, suffix_start, "initialize")) {
     return false;
   }
-  if (!InitMallocFunction<MallocCalloc>(impl_handler, &table->calloc, prefix, "calloc")) {
+  if (!InitMallocFunction<FinalizeFuncType>(impl_handle, &gMallocExtrasDispatch.finalize, symbol,
+                                            suffix_start, "finalize")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallinfo>(impl_handler, &table->mallinfo, prefix, "mallinfo")) {
+  if (!InitMallocFunction<GetMallocLeakInfoFuncType>(
+          impl_handle, &gMallocExtrasDispatch.get_malloc_leak_info, symbol, suffix_start,
+          "get_malloc_leak_info")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallopt>(impl_handler, &table->mallopt, prefix, "mallopt")) {
+  if (!InitMallocFunction<FreeMallocLeakInfoFuncType>(
+          impl_handle, &gMallocExtrasDispatch.free_malloc_leak_info, symbol, suffix_start,
+          "free_malloc_leak_info")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMalloc>(impl_handler, &table->malloc, prefix, "malloc")) {
+  if (!InitMallocFunction<WriteMallocLeakInfoFuncType>(
+          impl_handle, &gMallocExtrasDispatch.write_malloc_leak_info, symbol, suffix_start,
+          "write_malloc_leak_info")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallocInfo>(impl_handler, &table->malloc_info, prefix,
-                                                "malloc_info")) {
+  if (!InitMallocFunction<MallocBacktraceFuncType>(impl_handle,
+                                                   &gMallocExtrasDispatch.malloc_backtrace, symbol,
+                                                   suffix_start, "malloc_backtrace")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallocUsableSize>(impl_handler, &table->malloc_usable_size, prefix,
-                                                  "malloc_usable_size")) {
+  return true;
+}
+
+static bool InitMallocFunctions(void* impl_handle, MallocDispatch* table, const char* symbol,
+                                char* suffix_start) {
+  if (!InitMallocFunction<MallocFree>(impl_handle, &table->free, symbol, suffix_start, "free")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMemalign>(impl_handler, &table->memalign, prefix, "memalign")) {
+  if (!InitMallocFunction<MallocFreeSized>(impl_handle, &table->free_sized, symbol, suffix_start,
+                                           "free_sized")) {
     return false;
   }
-  if (!InitMallocFunction<MallocPosixMemalign>(impl_handler, &table->posix_memalign, prefix,
-                                               "posix_memalign")) {
+  if (!InitMallocFunction<MallocFreeAlignedSized>(impl_handle, &table->free_aligned_sized, symbol,
+                                                  suffix_start, "free_aligned_sized")) {
     return false;
   }
-  if (!InitMallocFunction<MallocAlignedAlloc>(impl_handler, &table->aligned_alloc,
-                                              prefix, "aligned_alloc")) {
+  if (!InitMallocFunction<MallocCalloc>(impl_handle, &table->calloc, symbol, suffix_start,
+                                        "calloc")) {
     return false;
   }
-  if (!InitMallocFunction<MallocRealloc>(impl_handler, &table->realloc, prefix, "realloc")) {
+  if (!InitMallocFunction<MallocMallinfo>(impl_handle, &table->mallinfo, symbol, suffix_start,
+                                          "mallinfo")) {
     return false;
   }
-  if (!InitMallocFunction<MallocIterate>(impl_handler, &table->malloc_iterate, prefix,
+  if (!InitMallocFunction<MallocMallopt>(impl_handle, &table->mallopt, symbol, suffix_start,
+                                         "mallopt")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocMalloc>(impl_handle, &table->malloc, symbol, suffix_start,
+                                        "malloc")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocMallocInfo>(impl_handle, &table->malloc_info, symbol, suffix_start,
+                                            "malloc_info")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocMallocUsableSize>(impl_handle, &table->malloc_usable_size, symbol,
+                                                  suffix_start, "malloc_usable_size")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocMemalign>(impl_handle, &table->memalign, symbol, suffix_start,
+                                          "memalign")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocPosixMemalign>(impl_handle, &table->posix_memalign, symbol,
+                                               suffix_start, "posix_memalign")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocAlignedAlloc>(impl_handle, &table->aligned_alloc, symbol,
+                                              suffix_start, "aligned_alloc")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocRealloc>(impl_handle, &table->realloc, symbol, suffix_start,
+                                         "realloc")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocReallocArray>(impl_handle, &table->reallocarray, symbol,
+                                              suffix_start, "reallocarray")) {
+    return false;
+  }
+  if (!InitMallocFunction<MallocIterate>(impl_handle, &table->malloc_iterate, symbol, suffix_start,
                                          "malloc_iterate")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallocDisable>(impl_handler, &table->malloc_disable, prefix,
-                                               "malloc_disable")) {
+  if (!InitMallocFunction<MallocMallocDisable>(impl_handle, &table->malloc_disable, symbol,
+                                               suffix_start, "malloc_disable")) {
     return false;
   }
-  if (!InitMallocFunction<MallocMallocEnable>(impl_handler, &table->malloc_enable, prefix,
-                                              "malloc_enable")) {
+  if (!InitMallocFunction<MallocMallocEnable>(impl_handle, &table->malloc_enable, symbol,
+                                              suffix_start, "malloc_enable")) {
     return false;
   }
 #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
-  if (!InitMallocFunction<MallocPvalloc>(impl_handler, &table->pvalloc, prefix, "pvalloc")) {
+  if (!InitMallocFunction<MallocPvalloc>(impl_handle, &table->pvalloc, symbol, suffix_start,
+                                         "pvalloc")) {
     return false;
   }
-  if (!InitMallocFunction<MallocValloc>(impl_handler, &table->valloc, prefix, "valloc")) {
+  if (!InitMallocFunction<MallocValloc>(impl_handle, &table->valloc, symbol, suffix_start,
+                                        "valloc")) {
     return false;
   }
 #endif
@@ -198,91 +253,28 @@ static bool InitMallocFunctions(void* impl_handler, MallocDispatch* table, const
   return true;
 }
 
-static void MallocFiniImpl(void*) {
-  // Our BSD stdio implementation doesn't close the standard streams,
-  // it only flushes them. Other unclosed FILE*s will show up as
-  // malloc leaks, but to avoid the standard streams showing up in
-  // leak reports, close them here.
-  fclose(stdin);
-  fclose(stdout);
-  fclose(stderr);
-
-  reinterpret_cast<finalize_func_t>(gFunctions[FUNC_FINALIZE])();
-}
-
-static bool CheckLoadMallocHooks(char** options) {
-  char* env = getenv(kHooksEnvEnable);
-  if ((env == nullptr || env[0] == '\0' || env[0] == '0') &&
-    (__system_property_get(kHooksPropertyEnable, *options) == 0 || *options[0] == '\0' || *options[0] == '0')) {
-    return false;
-  }
-  *options = nullptr;
-  return true;
-}
-
-static bool CheckLoadMallocDebug(char** options) {
-  // If kDebugMallocEnvOptions is set then it overrides the system properties.
-  char* env = getenv(kDebugEnvOptions);
-  if (env == nullptr || env[0] == '\0') {
-    if (__system_property_get(kDebugPropertyOptions, *options) == 0 || *options[0] == '\0') {
-      return false;
-    }
-
-    // Check to see if only a specific program should have debug malloc enabled.
-    char program[PROP_VALUE_MAX];
-    if (__system_property_get(kDebugPropertyProgram, program) != 0 &&
-        strstr(getprogname(), program) == nullptr) {
-      return false;
-    }
-  } else {
-    *options = env;
-  }
-  return true;
-}
-
-void SetGlobalFunctions(void* functions[]) {
-  for (size_t i = 0; i < FUNC_LAST; i++) {
-    gFunctions[i] = functions[i];
-  }
-}
-
-static void ClearGlobalFunctions() {
-  for (size_t i = 0; i < FUNC_LAST; i++) {
-    gFunctions[i] = nullptr;
-  }
-}
-
 bool InitSharedLibrary(void* impl_handle, const char* shared_lib, const char* prefix, MallocDispatch* dispatch_table) {
-  static constexpr const char* names[] = {
-    "initialize",
-    "finalize",
-    "get_malloc_leak_info",
-    "free_malloc_leak_info",
-    "malloc_backtrace",
-    "write_malloc_leak_info",
-  };
-  for (size_t i = 0; i < FUNC_LAST; i++) {
-    char symbol[128];
-    snprintf(symbol, sizeof(symbol), "%s_%s", prefix, names[i]);
-    gFunctions[i] = dlsym(impl_handle, symbol);
-    if (gFunctions[i] == nullptr) {
-      error_log("%s: %s routine not found in %s", getprogname(), symbol, shared_lib);
-      ClearGlobalFunctions();
-      return false;
-    }
+  // In order to avoid having to copying the prefix over and over, set it once
+  // and pass in the start of the suffix to InitMallocFunction to be filled in.
+  char symbol[128];
+  char* suffix_start = stpcpy(symbol, prefix);
+  *suffix_start++ = '_';
+
+  if (InitMallocExtras(impl_handle, symbol, suffix_start) &&
+      InitMallocFunctions(impl_handle, dispatch_table, symbol, suffix_start)) {
+    return true;
   }
 
-  if (!InitMallocFunctions(impl_handle, dispatch_table, prefix)) {
-    ClearGlobalFunctions();
-    return false;
-  }
-  return true;
+  error_log("%s: library %s didn't implement all needed functions", getprogname(), shared_lib);
+  gMallocExtrasDispatch = {};
+  return false;
 }
 
 extern "C" struct android_namespace_t* android_get_exported_namespace(const char* name);
 
 void* LoadSharedLibrary(const char* shared_lib, const char* prefix, MallocDispatch* dispatch_table) {
   void* impl_handle = nullptr;
+  // TODO(b/369944471) Remove com.android.runtime support
   // Try to load the libc_malloc_* libs from the "runtime" namespace and then
   // fall back to dlopen() to load them from the default namespace.
   //
@@ -320,8 +312,6 @@ void* LoadSharedLibrary(const char* shared_lib, const char* prefix, MallocDispat
 }
 
 bool FinishInstallHooks(libc_globals* globals, const char* options, const char* prefix) {
-  init_func_t init_func = reinterpret_cast<init_func_t>(gFunctions[FUNC_INITIALIZE]);
-
   // If GWP-ASan was initialised, we should use it as the dispatch table for
   // heapprofd/malloc_debug/malloc_debug.
   const MallocDispatch* prev_dispatch = GetDefaultDispatchTable();
@@ -329,9 +319,9 @@ bool FinishInstallHooks(libc_globals* globals, const char* options, const char* 
     prev_dispatch = NativeAllocatorDispatch();
   }
 
-  if (!init_func(prev_dispatch, &gZygoteChild, options)) {
+  if (!gMallocExtrasDispatch.initialize(prev_dispatch, &gZygoteChild, options)) {
     error_log("%s: failed to enable malloc %s", getprogname(), prefix);
-    ClearGlobalFunctions();
+    gMallocExtrasDispatch = {};
     return false;
   }
 
@@ -346,7 +336,19 @@ bool FinishInstallHooks(libc_globals* globals, const char* options, const char* 
   // where another atexit function is used to cleanup allocated memory,
   // but the finalize function was already called. This particular error
   // seems to be triggered by a zygote spawned process calling exit.
-  int ret_value = __cxa_atexit(MallocFiniImpl, nullptr, nullptr);
+  int ret_value = __cxa_atexit(
+      [](void*) {
+        // Our BSD stdio implementation doesn't close the standard streams,
+        // it only flushes them. Other unclosed FILE*s will show up as
+        // malloc leaks, but to avoid the standard streams showing up in
+        // leak reports, close them here.
+        fclose(stdin);
+        fclose(stdout);
+        fclose(stderr);
+
+        gMallocExtrasDispatch.finalize();
+      },
+      nullptr, nullptr);
   if (ret_value != 0) {
     // We don't consider this a fatal error.
     warning_log("failed to set atexit cleanup function: %d", ret_value);
@@ -364,6 +366,37 @@ static bool InstallHooks(libc_globals* globals, const char* options, const char*
   if (!FinishInstallHooks(globals, options, prefix)) {
     dlclose(impl_handle);
     return false;
+  }
+  return true;
+}
+
+static bool CheckLoadMallocHooks(char** options) {
+  char* env = getenv(kHooksEnvEnable);
+  if ((env == nullptr || env[0] == '\0' || env[0] == '0') &&
+      (__system_property_get(kHooksPropertyEnable, *options) == 0 || *options[0] == '\0' ||
+       *options[0] == '0')) {
+    return false;
+  }
+  *options = nullptr;
+  return true;
+}
+
+static bool CheckLoadMallocDebug(char** options) {
+  // If kDebugMallocEnvOptions is set then it overrides the system properties.
+  char* env = getenv(kDebugEnvOptions);
+  if (env == nullptr || env[0] == '\0') {
+    if (__system_property_get(kDebugPropertyOptions, *options) == 0 || *options[0] == '\0') {
+      return false;
+    }
+
+    // Check to see if only a specific program should have debug malloc enabled.
+    char program[PROP_VALUE_MAX];
+    if (__system_property_get(kDebugPropertyProgram, program) != 0 &&
+        strstr(getprogname(), program) == nullptr) {
+      return false;
+    }
+  } else {
+    *options = env;
   }
   return true;
 }
@@ -413,32 +446,29 @@ void MallocInitImpl(libc_globals* globals) {
 // Functions to support dumping of native heap allocations using malloc debug.
 // =============================================================================
 bool GetMallocLeakInfo(android_mallopt_leak_info_t* leak_info) {
-  void* func = gFunctions[FUNC_GET_MALLOC_LEAK_INFO];
-  if (func == nullptr) {
+  if (gMallocExtrasDispatch.get_malloc_leak_info == nullptr) {
     errno = ENOTSUP;
     return false;
   }
-  reinterpret_cast<get_malloc_leak_info_func_t>(func)(
-      &leak_info->buffer, &leak_info->overall_size, &leak_info->info_size,
-      &leak_info->total_memory, &leak_info->backtrace_size);
+  gMallocExtrasDispatch.get_malloc_leak_info(&leak_info->buffer, &leak_info->overall_size,
+                                             &leak_info->info_size, &leak_info->total_memory,
+                                             &leak_info->backtrace_size);
   return true;
 }
 
 bool FreeMallocLeakInfo(android_mallopt_leak_info_t* leak_info) {
-  void* func = gFunctions[FUNC_FREE_MALLOC_LEAK_INFO];
-  if (func == nullptr) {
+  if (gMallocExtrasDispatch.free_malloc_leak_info == nullptr) {
     errno = ENOTSUP;
     return false;
   }
-  reinterpret_cast<free_malloc_leak_info_func_t>(func)(leak_info->buffer);
+  gMallocExtrasDispatch.free_malloc_leak_info(leak_info->buffer);
   return true;
 }
 
 bool WriteMallocLeakInfo(FILE* fp) {
-  void* func = gFunctions[FUNC_WRITE_LEAK_INFO];
   bool written = false;
-  if (func != nullptr) {
-    written = reinterpret_cast<write_malloc_leak_info_func_t>(func)(fp);
+  if (gMallocExtrasDispatch.write_malloc_leak_info != nullptr) {
+    written = gMallocExtrasDispatch.write_malloc_leak_info(fp);
   }
 
   if (!written) {
@@ -456,11 +486,10 @@ bool WriteMallocLeakInfo(FILE* fp) {
 // Exported for use by libmemunreachable.
 // =============================================================================
 extern "C" ssize_t malloc_backtrace(void* pointer, uintptr_t* frames, size_t frame_count) {
-  void* func = gFunctions[FUNC_MALLOC_BACKTRACE];
-  if (func == nullptr) {
+  if (gMallocExtrasDispatch.malloc_backtrace == nullptr) {
     return 0;
   }
-  return reinterpret_cast<malloc_backtrace_func_t>(func)(pointer, frames, frame_count);
+  return gMallocExtrasDispatch.malloc_backtrace(pointer, frames, frame_count);
 }
 // =============================================================================
 

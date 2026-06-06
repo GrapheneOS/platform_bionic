@@ -39,7 +39,7 @@
 
 // Get the length of the source string first, then do a memcpy of the data
 // instead of a strcpy.
-ENTRY(__strcpy_chk_a53)
+ENTRY(__strcpy_chk)
     pld     [r0, #0]
     push    {r0, lr}
     .cfi_def_cfa_offset 8
@@ -157,9 +157,9 @@ ENTRY(__strcpy_chk_a53)
 
     cmp     r2, lr
     itt     hi
-    movhi   r0, r2
+    movhi   r0, lr
     bhi     __strcpy_chk_fail
 
 #include "memcpy_base.S"
 
-END(__strcpy_chk_a53)
+END(__strcpy_chk)

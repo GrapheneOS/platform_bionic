@@ -6,7 +6,6 @@
  */
 #ifndef _UAPI_LINUX_STDDEF_H
 #define _UAPI_LINUX_STDDEF_H
-#include <linux/compiler_types.h>
 #ifndef __always_inline
 #define __always_inline inline
 #endif
@@ -29,6 +28,9 @@
 #endif
 #ifndef __counted_by_be
 #define __counted_by_be(m)
+#endif
+#ifndef __counted_by_ptr
+#define __counted_by_ptr(m)
 #endif
 #define __kernel_nonstring
 #endif

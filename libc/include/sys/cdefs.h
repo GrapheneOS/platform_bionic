@@ -146,6 +146,22 @@
 #define __clang_error_if(cond, msg) __attribute__((__diagnose_if__(cond, msg, "error")))
 #define __clang_warning_if(cond, msg) __attribute__((__diagnose_if__(cond, msg, "warning")))
 
+#if defined(__aarch64__)
+/*
+ * Use __arm_streaming_compatible attribute for functions that are marked as
+ * __always_inline. The reason is that inlining functions with different streaming modes
+ * is not safe, it may change runtime behaviour (-Waarch64-sme-attributes).
+ * This way compiler will inline the fortified wrapper even if called from a streaming
+ * enabled function, but change streaming mode before calling the non-streaming builtin
+ * or fortify-ckecked functions.
+ */
+#define __streaming_compatible __arm_streaming_compatible
+#else
+#define __streaming_compatible
+#endif
+
+#define __fortify_overload __streaming_compatible __overloadable
+
 #if defined(ANDROID_STRICT)
 /*
  * For things that are sketchy, but not necessarily an error.
@@ -270,6 +286,16 @@
  */
 #  define __BIONIC_FORTIFY_INLINE static __inline __attribute__((__no_stack_protector__)) \
       __always_inline
+
+/*
+ * Support code built with c++98.
+ */
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#  define __BIONIC_FORTIFY_CONSTEXPR constexpr
+#else
+#  define __BIONIC_FORTIFY_CONSTEXPR
+#endif
+
 /*
  * We should use __BIONIC_FORTIFY_VARIADIC instead of __BIONIC_FORTIFY_INLINE
  * for variadic functions because compilers cannot inline them.
@@ -325,11 +351,43 @@
 #define __LIBC32_LEGACY_PUBLIC__ __attribute__((__visibility__("default")))
 #endif
 
-/* Used to rename functions so that the compiler emits a call to 'x' rather than the function this was applied to. */
+/*
+ * Used to rename functions so that the compiler emits a call to 'x' rather
+ * than the function this macro was applied to.
+ *
+ * This has a variety of uses:
+ * 1. _FORTIFY_SOURCE uses __RENAME() to retain access to the "real" functions.
+ * 1. _FILE_OFFSET_BITS=64, though usually via __RENAME_IF_FILE_OFFSET64().
+ * 1. Handling the POSIX vs non-POSIX basename() mess.
+ * 1. const-correct C++ overloads for C functions.
+ *    There may be a better way to do this that lets us implement the C23
+ *    equivalent https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3020.pdf
+ *    at the same time/without too much duplication.
+ * 1. Redirecting _l() functions to the non-locale variant;
+ *    they're the same on Android, and because of this they were often added
+ *    quite a lot later. Using __RENAME() for these lets us (a) make them
+ *    available at earlier API levels and also (b) not even require an extra
+ *    relocation in the resulting ELF file. (But if we ever get to the point
+ *    where (a) is no longer relevant, (b) is probably not worthwhile alone.)
+ *    An interesting side-effect of this is that it means that if we ever did
+ *    decide to implement locale-specific behavior (which seems unlikely
+ *    because the POSIX APIs aren't particularly useful; you really need
+ *    something more like icu for serious i18n work) apps wouldn't suddenly
+ *    be faced with a behavior change --- they'd only get it when recompiling,
+ *    and we could trivially offer an opt-in/opt-out system similar to
+ *    _FILE_OFFSET_BITS.
+ * 1. Upgrading non-POSIX extensions when they're added to POSIX while
+ *    retaining compatibility with older API levels. This is rare, but
+ *    posix_spawn_file_actions_addchdir() is an example; fpurge() vs __fpurge()
+ *    is different but similar.
+ */
 #define __RENAME(x) __asm__(#x)
 
 #include <android/versioning.h>
 #include <android/api-level.h>
 #if __has_include(<android/ndk-version.h>)
 #include <android/ndk-version.h>
+#if !defined(__ANDROID_MIN_SDK_VERSION__)
+#error Unversioned target triples are not supported!
+#endif
 #endif

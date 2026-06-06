@@ -1,6 +1,5 @@
 package {
     default_applicable_licenses: ["bionic_libc_license"],
-    default_team: "trendy_team_native_tools_libraries",
 }
 
 license {
@@ -21,8 +20,6 @@ license {
 
 libc_common_flags = [
     "-D_LIBC=1",
-    "-Wall",
-    "-Wextra",
     "-Wunused",
     "-Wno-char-subscripts",
     "-Wno-deprecated-declarations",
@@ -34,7 +31,6 @@ libc_common_flags = [
     "-Werror=pointer-to-int-cast",
     "-Werror=int-to-pointer-cast",
     "-Werror=type-limits",
-    "-Werror",
 
     // Clang's exit-time destructor registration hides __dso_handle, but
     // __dso_handle needs to have default visibility on ARM32. See b/73485611.
@@ -48,11 +44,21 @@ libc_common_flags = [
     "-fno-builtin",
 ]
 
+soong_config_module_type {
+    name: "bionic_cc_defaults",
+    module_type: "cc_defaults",
+    config_namespace: "ANDROID",
+    bool_variables: ["release_deprecate_runtime_apex"],
+    properties: ["apex_available"],
+}
+
 // Define some common cflags
 // ========================================================
-cc_defaults {
+bionic_cc_defaults {
     name: "libc_defaults",
-    defaults: ["linux_bionic_supported"],
+    defaults: [
+        "linux_bionic_supported",
+    ],
     cflags: libc_common_flags + [
         "-DUSE_SCUDO",
     ],
@@ -103,7 +109,14 @@ cc_defaults {
         never: true,
     },
 
-    apex_available: ["com.android.runtime"],
+    soong_config_variables: {
+        release_deprecate_runtime_apex: {
+            apex_available: ["//apex_available:platform"],
+            conditions_default: {
+                apex_available: ["com.android.runtime"],
+            },
+        },
+    },
 }
 
 // Workaround for b/24465209.
@@ -215,6 +228,7 @@ cc_library_static {
 // -ffreestanding.
 
 cc_library_static {
+    name: "libc_bootstrap",
 
     srcs: [
         "bionic/__libc_init_main_thread.cpp",
@@ -237,7 +251,6 @@ cc_library_static {
         "-fno-stack-protector",
         "-ffreestanding",
     ],
-    name: "libc_bootstrap",
 }
 
 filegroup {
@@ -253,10 +266,16 @@ cc_library_static {
     name: "libc_init_static",
     defaults: ["libc_defaults"],
     srcs: [
-        "bionic/libc_init_mte.cpp",
         "bionic/libc_init_static.cpp",
         ":elf_note_sources",
     ],
+    arch: {
+        arm64: {
+            srcs: [
+                "bionic/libc_init_mte.cpp",
+            ],
+        },
+    },
     cflags: [
         "-fno-stack-protector",
 
@@ -278,6 +297,7 @@ cc_library_static {
 // ========================================================
 
 cc_library_static {
+    name: "libc_tzcode",
 
     defaults: ["libc_defaults"],
     srcs: [
@@ -291,6 +311,7 @@ cc_library_static {
     ],
 
     cflags: [
+        "-Wno-tautological-constant-out-of-range-compare",
         "-Wno-unused-parameter",
         // Don't use ridiculous amounts of stack.
         "-DALL_STATE",
@@ -320,7 +341,6 @@ cc_library_static {
         "tzcode/",
         "upstream-freebsd/android/include",
     ],
-    name: "libc_tzcode",
 }
 
 // ========================================================
@@ -328,6 +348,7 @@ cc_library_static {
 // ========================================================
 
 cc_library_static {
+    name: "libc_dns",
 
     defaults: ["libc_defaults"],
     srcs: [
@@ -351,8 +372,6 @@ cc_library_static {
         "upstream-netbsd/lib/libc/include",
         "upstream-netbsd/android/include",
     ],
-
-    name: "libc_dns",
 }
 
 // ========================================================
@@ -370,15 +389,11 @@ cc_library_static {
 }
 
 cc_library_static {
+    name: "libc_freebsd",
     defaults: ["libc_defaults"],
     srcs: [
         "upstream-freebsd/lib/libc/stdlib/getopt_long.c",
-        "upstream-freebsd/lib/libc/stdlib/hcreate.c",
-        "upstream-freebsd/lib/libc/stdlib/hcreate_r.c",
-        "upstream-freebsd/lib/libc/stdlib/hdestroy_r.c",
-        "upstream-freebsd/lib/libc/stdlib/hsearch_r.c",
         "upstream-freebsd/lib/libc/stdlib/quick_exit.c",
-        "upstream-freebsd/lib/libc/string/wcsdup.c",
     ],
 
     cflags: [
@@ -390,11 +405,10 @@ cc_library_static {
     local_include_dirs: [
         "upstream-freebsd/android/include",
     ],
-
-    name: "libc_freebsd",
 }
 
 cc_library_static {
+    name: "libc_freebsd_large_stack",
     defaults: ["libc_defaults"],
     srcs: [
         "upstream-freebsd/lib/libc/gen/glob.c",
@@ -409,8 +423,6 @@ cc_library_static {
     local_include_dirs: [
         "upstream-freebsd/android/include",
     ],
-
-    name: "libc_freebsd_large_stack",
 }
 
 // ========================================================
@@ -421,7 +433,7 @@ cc_library_static {
 // automatically included.
 
 cc_library_static {
-
+    name: "libc_netbsd",
     defaults: ["libc_defaults"],
     srcs: [
         "upstream-netbsd/common/lib/libc/stdlib/random.c",
@@ -460,8 +472,6 @@ cc_library_static {
         "upstream-netbsd/android/include",
         "upstream-netbsd/lib/libc/include",
     ],
-
-    name: "libc_netbsd",
 }
 
 // ========================================================
@@ -471,6 +481,7 @@ cc_library_static {
 // These files are built with the openbsd-compat.h header file
 // automatically included.
 cc_library_static {
+    name: "libc_openbsd",
     defaults: ["libc_defaults"],
     srcs: [
         "upstream-openbsd/lib/libc/crypt/arc4random.c",
@@ -495,42 +506,38 @@ cc_library_static {
         "upstream-openbsd/lib/libc/net/inet_ntop.c",
         "upstream-openbsd/lib/libc/net/inet_pton.c",
         "upstream-openbsd/lib/libc/net/res_random.c",
-        "upstream-openbsd/lib/libc/stdio/fgetln.c",
         "upstream-openbsd/lib/libc/stdio/fgetwc.c",
         "upstream-openbsd/lib/libc/stdio/fgetws.c",
         "upstream-openbsd/lib/libc/stdio/flags.c",
         "upstream-openbsd/lib/libc/stdio/fputwc.c",
         "upstream-openbsd/lib/libc/stdio/fputws.c",
         "upstream-openbsd/lib/libc/stdio/fvwrite.c",
-        "upstream-openbsd/lib/libc/stdio/fwide.c",
         "upstream-openbsd/lib/libc/stdio/getdelim.c",
         "upstream-openbsd/lib/libc/stdio/gets.c",
-        "upstream-openbsd/lib/libc/stdio/makebuf.c",
         "upstream-openbsd/lib/libc/stdio/mktemp.c",
         "upstream-openbsd/lib/libc/stdio/open_memstream.c",
         "upstream-openbsd/lib/libc/stdio/open_wmemstream.c",
-        "upstream-openbsd/lib/libc/stdio/rget.c",
-        "upstream-openbsd/lib/libc/stdio/setvbuf.c",
         "upstream-openbsd/lib/libc/stdio/ungetc.c",
         "upstream-openbsd/lib/libc/stdio/ungetwc.c",
-        "upstream-openbsd/lib/libc/stdio/vasprintf.c",
-        "upstream-openbsd/lib/libc/stdio/vdprintf.c",
-        "upstream-openbsd/lib/libc/stdio/vsscanf.c",
         "upstream-openbsd/lib/libc/stdio/vswprintf.c",
-        "upstream-openbsd/lib/libc/stdio/vswscanf.c",
         "upstream-openbsd/lib/libc/stdio/wbuf.c",
         "upstream-openbsd/lib/libc/stdio/wsetup.c",
-        "upstream-openbsd/lib/libc/stdlib/getenv.c",
         "upstream-openbsd/lib/libc/stdlib/getsubopt.c",
         "upstream-openbsd/lib/libc/stdlib/recallocarray.c",
-        "upstream-openbsd/lib/libc/stdlib/setenv.c",
         "upstream-openbsd/lib/libc/stdlib/tfind.c",
         "upstream-openbsd/lib/libc/stdlib/tsearch.c",
         "upstream-openbsd/lib/libc/string/strcasestr.c",
-        "upstream-openbsd/lib/libc/string/strdup.c",
-        "upstream-openbsd/lib/libc/string/strndup.c",
-        "upstream-openbsd/lib/libc/string/strsep.c",
-        "upstream-openbsd/lib/libc/string/strtok.c",
+        "upstream-openbsd/lib/libc/string/wcschr.c",
+        "upstream-openbsd/lib/libc/string/wcscmp.c",
+        "upstream-openbsd/lib/libc/string/wcslcat.c",
+        "upstream-openbsd/lib/libc/string/wcslcpy.c",
+        "upstream-openbsd/lib/libc/string/wcsncat.c",
+        "upstream-openbsd/lib/libc/string/wcsncmp.c",
+        "upstream-openbsd/lib/libc/string/wcsncpy.c",
+        "upstream-openbsd/lib/libc/string/wcsnlen.c",
+        "upstream-openbsd/lib/libc/string/wcsrchr.c",
+        "upstream-openbsd/lib/libc/string/wcsstr.c",
+        "upstream-openbsd/lib/libc/string/wmemcmp.c",
 
         // These files are originally from OpenBSD,
         // and benefit from being compiled with openbsd-compat.h.
@@ -539,42 +546,6 @@ cc_library_static {
         "stdio/vfprintf.cpp",
         "stdio/vfwprintf.cpp",
     ],
-
-    // Each architecture has optimized versions of some routines,
-    // and only includes the portable C versions of ones it's missing.
-    arch: {
-        arm: {
-            srcs: [
-                "upstream-openbsd/lib/libc/string/stpncpy.c",
-                "upstream-openbsd/lib/libc/string/strncat.c",
-                "upstream-openbsd/lib/libc/string/strncmp.c",
-                "upstream-openbsd/lib/libc/string/strncpy.c",
-            ],
-        },
-        arm64: {
-            srcs: [
-                "upstream-openbsd/lib/libc/string/strcat.c",
-                "upstream-openbsd/lib/libc/string/stpncpy.c",
-                "upstream-openbsd/lib/libc/string/strncat.c",
-                "upstream-openbsd/lib/libc/string/strncpy.c",
-            ],
-        },
-        riscv64: {
-            srcs: [
-                "upstream-openbsd/lib/libc/string/stpncpy.c",
-            ],
-        },
-        x86: {
-            srcs: [
-                // x86 has custom implementations of all of these.
-            ],
-        },
-        x86_64: {
-            srcs: [
-                // x86_64 has custom/llvm-libc implementations of all of these.
-            ],
-        },
-    },
 
     cflags: [
         "-Wno-sign-compare",
@@ -590,8 +561,6 @@ cc_library_static {
         "upstream-openbsd/lib/libc/include/",
         "upstream-openbsd/lib/libc/stdio/",
     ],
-
-    name: "libc_openbsd",
 }
 
 cc_library_static {
@@ -620,6 +589,7 @@ cc_library_static {
 // automatically included.
 
 cc_library_static {
+    name: "libc_gdtoa",
     defaults: ["libc_defaults"],
     srcs: [
         "upstream-openbsd/android/gdtoa_support.cpp",
@@ -657,8 +627,6 @@ cc_library_static {
         "upstream-openbsd/android/include",
         "upstream-openbsd/lib/libc/include",
     ],
-
-    name: "libc_gdtoa",
 }
 
 // ========================================================
@@ -666,10 +634,9 @@ cc_library_static {
 // implementation details
 // ========================================================
 cc_library_static {
+    name: "libc_fortify",
     defaults: ["libc_defaults"],
     srcs: ["bionic/fortify.cpp"],
-
-    name: "libc_fortify",
 
     // Disable FORTIFY for the compilation of these, so we don't end up having
     // FORTIFY silently call itself.
@@ -687,23 +654,8 @@ cc_library_static {
             srcs: [
                 "arch-arm/generic/string/__memcpy_chk.S",
 
-                "arch-arm/cortex-a15/string/__strcat_chk.S",
-                "arch-arm/cortex-a15/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a7/string/__strcat_chk.S",
-                "arch-arm/cortex-a7/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a9/string/__strcat_chk.S",
-                "arch-arm/cortex-a9/string/__strcpy_chk.S",
-
-                "arch-arm/krait/string/__strcat_chk.S",
-                "arch-arm/krait/string/__strcpy_chk.S",
-
                 "arch-arm/cortex-a53/string/__strcat_chk.S",
                 "arch-arm/cortex-a53/string/__strcpy_chk.S",
-
-                "arch-arm/cortex-a55/string/__strcat_chk.S",
-                "arch-arm/cortex-a55/string/__strcpy_chk.S",
             ],
         },
         arm64: {
@@ -719,7 +671,7 @@ cc_library_static {
 // icu4x_bionic.a - Thin Rust wrapper around ICU4X
 // ========================================================
 
-rust_ffi_static {
+rust_library_rlib {
     name: "libicu4x_bionic",
     crate_name: "icu4x_bionic",
     crate_root: "bionic/icu4x.rs",
@@ -741,6 +693,7 @@ rust_ffi_static {
     recovery_available: true,
     native_bridge_supported: true,
     sdk_version: "minimum",
+    no_stdlibs: true,
     defaults: ["linux_bionic_supported"],
 }
 
@@ -748,7 +701,11 @@ rust_ffi_static {
 // go/android-mto-staticlibs-in-make
 cc_rustlibs_for_make {
     name: "libstatic_rustlibs_for_make",
-    whole_static_libs: ["libicu4x_bionic"],
+    whole_static_libs: [
+        "libicu4x_bionic",
+        "libbionic_panic_abort",
+        "liblibc_alloc_rust",
+    ],
     apex_available: [
         "//apex_available:platform",
         "//apex_available:anyapex",
@@ -763,10 +720,174 @@ cc_rustlibs_for_make {
 }
 
 // ========================================================
+// portable_simd_* - C++ that uses SIMD intrinsics that are
+// meant to be "portable" to various different sets of
+// SIMD intrinsics.
+// ========================================================
+
+// Defaults for 'portable-simd' functions like `mem*`, `str*`.
+// These are highly performance-sensitive and an alternative to hand-written
+// asm, so:
+// - sanitizers are disabled (in part because these reach out of bounds in
+//   buffers on purpose - otherwise, there's no way to vectorize things like
+//   `strlen`.)
+// - stack protectors are disabled for parity with asm
+// - similarly, zeroing stack vars is disabled.
+cc_defaults {
+    name: "libc_bionic_portable_simd_defaults",
+    defaults: ["libc_defaults"],
+    header_libs: ["//external/google-highway:hwy_headers_only"],
+    cflags: [
+        "-fno-sanitize=all",
+        "-fno-stack-protector",
+        "-ftrivial-auto-var-init=uninitialized",
+    ],
+    sanitize: {
+        hwaddress: false,
+    },
+}
+
+cc_defaults {
+    name: "libc_bionic_portable_simd_x86_64_defaults",
+    defaults: ["libc_bionic_portable_simd_defaults"],
+    arch: {
+        x86_64: {
+            srcs: [
+                "portable-simd/memchr.cpp",
+                "portable-simd/strchr.cpp",
+                "portable-simd/strlen.cpp",
+                "portable-simd/strspn.cpp",
+            ],
+        },
+    },
+}
+
+cc_defaults {
+    name: "libc_bionic_portable_simd_x86_64_v2_defaults",
+    defaults: ["libc_bionic_portable_simd_x86_64_defaults"],
+    arch: {
+        x86_64: {
+            cflags: [
+                "-DPSIMD_TARGET_SSE=1",
+                // Since this is the Android build system's default ABI, don't
+                // bother setting CFLAGS for v2.
+            ],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_x86_64_v2",
+    defaults: ["libc_bionic_portable_simd_x86_64_v2_defaults"],
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_x86_64_no_ifuncs",
+    defaults: ["libc_bionic_portable_simd_x86_64_v2_defaults"],
+    arch: {
+        x86_64: {
+            cflags: [
+                "-DPSIMD_ADD_LIBC_ALIASES=1",
+            ],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_x86_64_v3",
+    defaults: ["libc_bionic_portable_simd_x86_64_defaults"],
+    arch: {
+        x86_64: {
+            cflags: [
+                "-DPSIMD_TARGET_AVX2=1",
+                // x86-64-v3 feature flags. We _could_ just write
+                // `-march=x86-64-v3` here, but doing so overrides any `-march`
+                // given by the build system, so `-march=x86-64-v3` could end
+                // up unnecessarily restricting what Clang can generate here.
+                //
+                // See https://clang.llvm.org/docs/UsersManual.html#x86 for the
+                // features Clang associates with x86-64-v3. These are kept in
+                // the order of that doc.
+                "-mavx",
+                "-mavx2",
+                "-mbmi",
+                "-mbmi2",
+                "-mf16c",
+                "-mfma",
+                "-mlzcnt",
+                "-mmovbe",
+                "-mxsave",
+            ],
+        },
+    },
+}
+
+cc_defaults {
+    name: "libc_bionic_portable_simd_arm64_neon_defaults",
+    defaults: ["libc_bionic_portable_simd_defaults"],
+    arch: {
+        arm64: {
+            cflags: [
+                "-DPSIMD_TARGET_NEON=1",
+                // Since this is the Android build system's default ABI, don't
+                // bother setting CFLAGS for neon.
+            ],
+            srcs: [
+                "portable-simd/memchr.cpp",
+                "portable-simd/strchr.cpp",
+                "portable-simd/strlen.cpp",
+            ],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_arm64_neon_no_mte",
+    defaults: ["libc_bionic_portable_simd_arm64_neon_defaults"],
+    arch: {
+        arm64: {
+            srcs: [
+                "portable-simd/strspn.cpp",
+            ],
+        },
+    },
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_arm64_neon_mte",
+    defaults: ["libc_bionic_portable_simd_arm64_neon_defaults"],
+    arch: {
+        arm64: {
+            cflags: [
+                "-DPSIMD_MTE_ENABLED=1",
+            ],
+            // N.B., strspn's regular implementation is MTE-compatible, so it
+            // exports strspn/strcspn symbols directly. No need to include
+            // here.
+        },
+    },
+}
+
+cc_library_static {
+    name: "libc_bionic_portable_simd_arm64_no_ifuncs",
+    defaults: ["libc_bionic_portable_simd_arm64_neon_defaults"],
+    arch: {
+        arm64: {
+            cflags: [
+                // Conservatively assume MTE.
+                "-DPSIMD_MTE_ENABLED=1",
+                "-DPSIMD_ADD_LIBC_ALIASES=1",
+            ],
+        },
+    },
+}
+
+// ========================================================
 // libc_bionic.a - home-grown C library code
 // ========================================================
 
 cc_library_static {
+    name: "libc_bionic",
     defaults: ["libc_defaults"],
     srcs: [
         "bionic/NetdClientDispatch.cpp",
@@ -779,6 +900,7 @@ cc_library_static {
         "bionic/__libc_current_sigrtmin.cpp",
         "bionic/__progname.cpp",
         "bionic/abort.cpp",
+        "bionic/abs.cpp",
         "bionic/accept.cpp",
         "bionic/access.cpp",
         "bionic/android_crash_detail.cpp",
@@ -801,15 +923,16 @@ cc_library_static {
         "bionic/casecmp.cpp",
         "bionic/chmod.cpp",
         "bionic/chown.cpp",
-        "bionic/clearenv.cpp",
         "bionic/clock.cpp",
         "bionic/clock_getcpuclockid.cpp",
         "bionic/clock_nanosleep.cpp",
         "bionic/clone.cpp",
         "bionic/ctype.cpp",
         "bionic/dirent.cpp",
+        "bionic/div.cpp",
         "bionic/dup.cpp",
         "bionic/endian.cpp",
+        "bionic/env.cpp",
         "bionic/environ.cpp",
         "bionic/err.cpp",
         "bionic/error.cpp",
@@ -864,7 +987,6 @@ cc_library_static {
         "bionic/mblen.cpp",
         "bionic/mbrtoc16.cpp",
         "bionic/mbrtoc32.cpp",
-        "bionic/mempcpy.cpp",
         "bionic/memset_explicit.cpp",
         "bionic/mkdir.cpp",
         "bionic/mkfifo.cpp",
@@ -940,10 +1062,10 @@ cc_library_static {
         "bionic/socketpair.cpp",
         "bionic/spawn.cpp",
         "bionic/stat.cpp",
-        "bionic/stdlib_l.cpp",
         "bionic/strerror.cpp",
-        "bionic/string_l.cpp",
+        "bionic/string.cpp",
         "bionic/strsignal.cpp",
+        "bionic/strtod.cpp",
         "bionic/strtol.cpp",
         "bionic/strtold.cpp",
         "bionic/swab.cpp",
@@ -978,7 +1100,6 @@ cc_library_static {
         "bionic/vdso.cpp",
         "bionic/wait.cpp",
         "bionic/wchar.cpp",
-        "bionic/wchar_l.cpp",
         "bionic/wcstod.cpp",
         "bionic/wctype.cpp",
         "bionic/wcwidth.cpp",
@@ -987,7 +1108,6 @@ cc_library_static {
         // TODO: finish cleanup.
         "stdio/fmemopen.cpp",
         "stdio/parsefloat.c",
-        "stdio/refill.c",
         "stdio/stdio.cpp",
         "stdio/stdio_ext.cpp",
         "stdio/vfscanf.cpp",
@@ -1010,35 +1130,16 @@ cc_library_static {
                 "arch-arm/bionic/syscall.S",
                 "arch-arm/bionic/vfork.S",
 
-                "arch-arm/cortex-a7/string/memcpy.S",
                 "arch-arm/cortex-a7/string/memset.S",
 
-                "arch-arm/cortex-a9/string/memcpy.S",
-                "arch-arm/cortex-a9/string/memset.S",
-                "arch-arm/cortex-a9/string/stpcpy.S",
-                "arch-arm/cortex-a9/string/strcat.S",
-                "arch-arm/cortex-a9/string/strcpy.S",
-                "arch-arm/cortex-a9/string/strlen.S",
-
-                "arch-arm/cortex-a15/string/memcpy.S",
                 "arch-arm/cortex-a15/string/memmove.S",
-                "arch-arm/cortex-a15/string/memset.S",
                 "arch-arm/cortex-a15/string/stpcpy.S",
                 "arch-arm/cortex-a15/string/strcat.S",
                 "arch-arm/cortex-a15/string/strcmp.S",
                 "arch-arm/cortex-a15/string/strcpy.S",
                 "arch-arm/cortex-a15/string/strlen.S",
 
-                "arch-arm/cortex-a53/string/memcpy.S",
-
-                "arch-arm/cortex-a55/string/memcpy.S",
-
                 "arch-arm/generic/string/memcmp.S",
-
-                "arch-arm/krait/string/memcpy.S",
-                "arch-arm/krait/string/memset.S",
-
-                "arch-arm/kryo/string/memcpy.S",
             ],
         },
         arm64: {
@@ -1050,6 +1151,10 @@ cc_library_static {
                 "arch-arm64/bionic/vfork.S",
                 "arch-arm64/oryon/memcpy-nt.S",
                 "arch-arm64/oryon/memset-nt.S",
+            ],
+            whole_static_libs: [
+                "libc_bionic_portable_simd_arm64_neon_no_mte",
+                "libc_bionic_portable_simd_arm64_neon_mte",
             ],
         },
 
@@ -1067,15 +1172,17 @@ cc_library_static {
                 "arch-riscv64/string/memmove.S",
                 "arch-riscv64/string/memset.S",
                 "arch-riscv64/string/stpcpy.S",
+                "arch-riscv64/string/stpncpy.S",
                 "arch-riscv64/string/strcat.S",
                 "arch-riscv64/string/strchr.S",
+                "arch-riscv64/string/strchrnul.S",
                 "arch-riscv64/string/strcmp.S",
                 "arch-riscv64/string/strcpy.S",
                 "arch-riscv64/string/strlen.S",
                 "arch-riscv64/string/strncat.S",
                 "arch-riscv64/string/strncmp.S",
-                "arch-riscv64/string/strncpy.S",
                 "arch-riscv64/string/strnlen.S",
+                "arch-riscv64/string/strrchr.S",
             ],
         },
 
@@ -1117,18 +1224,22 @@ cc_library_static {
 
                 "arch-x86_64/string/avx2-memmove-kbl.S",
                 "arch-x86_64/string/avx2-memset-kbl.S",
+                "arch-x86_64/string/memccpy.S",
                 "arch-x86_64/string/sse2-memmove-slm.S",
                 "arch-x86_64/string/sse2-memset-slm.S",
                 "arch-x86_64/string/sse2-stpcpy-slm.S",
                 "arch-x86_64/string/sse2-stpncpy-slm.S",
                 "arch-x86_64/string/sse2-strcat-slm.S",
                 "arch-x86_64/string/sse2-strcpy-slm.S",
-                "arch-x86_64/string/sse2-strlen-slm.S",
                 "arch-x86_64/string/sse2-strncat-slm.S",
                 "arch-x86_64/string/sse2-strncpy-slm.S",
                 "arch-x86_64/string/sse4-memcmp-slm.S",
                 "arch-x86_64/string/ssse3-strcmp-slm.S",
                 "arch-x86_64/string/ssse3-strncmp-slm.S",
+            ],
+            whole_static_libs: [
+                "libc_bionic_portable_simd_x86_64_v2",
+                "libc_bionic_portable_simd_x86_64_v3",
             ],
         },
     },
@@ -1154,7 +1265,6 @@ cc_library_static {
 
     cppflags: ["-Wold-style-cast"],
     include_dirs: ["bionic/libstdc++/include"],
-    name: "libc_bionic",
 }
 
 genrule {
@@ -1210,8 +1320,8 @@ genrule {
 }
 
 cc_library_static {
+    name: "libc_syscalls",
     defaults: ["libc_defaults"],
-    srcs: ["bionic/__set_errno.cpp"],
     arch: {
         arm: {
             srcs: [":syscalls-arm"],
@@ -1229,7 +1339,6 @@ cc_library_static {
             srcs: [":syscalls-x86_64"],
         },
     },
-    name: "libc_syscalls",
 }
 
 // ========================================================
@@ -1240,13 +1349,13 @@ cc_library_static {
 // ========================================================
 
 cc_library_static {
+    name: "libc_aeabi",
     defaults: ["libc_defaults"],
     arch: {
         arm: {
             srcs: ["arch-arm/bionic/__aeabi.c"],
         },
     },
-    name: "libc_aeabi",
     cflags: ["-fno-builtin"],
 }
 
@@ -1255,8 +1364,8 @@ cc_library_static {
 // ========================================================
 
 cc_library_static {
-    defaults: ["libc_defaults"],
     name: "libc_common",
+    defaults: ["libc_defaults"],
 
     whole_static_libs: [
         "libarm-optimized-routines-string",
@@ -1292,9 +1401,6 @@ cc_defaults {
     name: "libc_ifunc_defaults",
     defaults: ["libc_defaults"],
     arch: {
-        arm: {
-            srcs: ["arch-arm/ifuncs.cpp"],
-        },
         arm64: {
             srcs: ["arch-arm64/ifuncs.cpp"],
         },
@@ -1335,8 +1441,8 @@ cc_library_static {
 // libc_common_static.a For static binaries.
 // ========================================================
 cc_library_static {
-    defaults: ["libc_defaults"],
     name: "libc_common_static",
+    defaults: ["libc_defaults"],
 
     whole_static_libs: [
         "libc_common",
@@ -1348,13 +1454,27 @@ cc_library_static {
 // libc_common_shared.a For shared libraries.
 // ========================================================
 cc_library_static {
-    defaults: ["libc_defaults"],
     name: "libc_common_shared",
+    defaults: ["libc_defaults"],
 
     whole_static_libs: [
         "libc_common",
         "libc_dynamic_dispatch",
+        "libbionic_panic_abort",
+        "liblibc_alloc_rust",
     ],
+
+    target: {
+        linux_bionic: {
+            exclude_static_libs: [
+                "libbionic_panic_abort",
+                "liblibc_alloc_rust",
+            ],
+            whole_static_libs: [
+                "libstd",
+            ],
+        },
+    },
 }
 
 // Versions of dl_iterate_phdr and similar APIs used to lookup unwinding information in a static
@@ -1432,16 +1552,29 @@ filegroup {
 }
 
 // ========================================================
+// libc_sources_arc4random
+// linker_phdr dependency required by linker-unit-tests
+// ========================================================
+filegroup {
+    name: "libc_sources_arc4random",
+    defaults: ["libc_defaults"],
+    srcs: [
+        "bionic/bionic_arc4random.cpp",
+    ],
+    visibility: ["//bionic/linker"],
+}
+
+// ========================================================
 // libc.a + libc.so
 // ========================================================
 cc_defaults {
+    name: "libc_library_defaults",
     defaults: [
         "libc_defaults",
         "libc_native_allocator_defaults",
         "bug_24465209_workaround",
         "keep_symbols",
     ],
-    name: "libc_library_defaults",
     product_variables: {
         platform_sdk_version: {
             asflags: ["-DPLATFORM_SDK_VERSION=%d"],
@@ -1455,6 +1588,7 @@ cc_defaults {
             "libc_init_static",
             "libc_common_static",
             "libc_unwind_static",
+            "libstd",
         ],
     },
     shared: {
@@ -1524,10 +1658,6 @@ cc_defaults {
         },
     },
 
-    apex_available: [
-        "com.android.runtime",
-    ],
-
     target: {
         native_bridge: {
             shared: {
@@ -1537,26 +1667,53 @@ cc_defaults {
     },
 }
 
-cc_library {
-    name: "libc",
+cc_defaults {
+    name: "libc_ndk_defaults",
     defaults: [
         "libc_library_defaults",
     ],
     stubs: {
-        symbol_file: "libc.map.txt",
+        symbol_file: ":stubs_libc.map.txt",
         versions: [
             "29",
             "R",
             "current",
         ],
     },
-    static_ndk_lib: true,
     llndk: {
         symbol_file: "libc.map.txt",
         export_headers_as_system: true,
         export_llndk_headers: ["libc_headers"],
     },
     afdo: true,
+}
+
+// RELEASE_DEPRECATE_RUNTIME_APEX: "# apex" should be converted to "# systemapi"
+genrule {
+    name: "stubs_libc.map.txt",
+    out: ["stubs_libc.map.txt"],
+    srcs: ["libc.map.txt"],
+    cmd: select(release_flag("RELEASE_DEPRECATE_RUNTIME_APEX"), {
+        true: "sed 's/# apex/# systemapi/g' $(in) > $(out)",
+        default: "cp $(in) $(out)",
+    }),
+}
+
+cc_library {
+    name: "libc",
+    defaults: [
+        "libc_ndk_defaults",
+    ],
+}
+
+cc_library_static {
+    name: "libc.ndk_static",
+    defaults: [
+        "libc_ndk_defaults",
+    ],
+    stem: "libc",
+    static_ndk_lib: true,
+    force_rust_staticlib: true,
 }
 
 cc_library {
@@ -1646,6 +1803,7 @@ cc_library_headers {
         "//system/core/libcutils:__subpackages__",
         "//system/memory/libmemunreachable:__subpackages__",
         "//system/unwinding/libunwindstack:__subpackages__",
+        "//system/librustutils:__subpackages__",
         "//tools/security/sanitizer-status:__subpackages__",
     ],
     vendor_available: true,
@@ -1673,10 +1831,12 @@ cc_library_headers {
     visibility: [
         "//external/musl",
         "//external/rust/crates/v4l2r/android",
+        "//system/memory/libmeminfo/libelfutils",
     ],
     llndk: {
         llndk_headers: true,
     },
+    lfi_supported: true,
     host_supported: true,
     vendor_available: true,
     product_available: true,
@@ -1726,6 +1886,12 @@ cc_library_headers {
             export_system_include_dirs: ["kernel/uapi/asm-x86"],
         },
     },
+
+    target: {
+        windows: {
+            enabled: true,
+        },
+    },
 }
 
 cc_library_headers {
@@ -1737,6 +1903,7 @@ cc_library_headers {
     ramdisk_available: true,
     vendor_ramdisk_available: true,
     recovery_available: true,
+    lfi_supported: true,
     sdk_version: "1",
 
     apex_available: [
@@ -1781,6 +1948,7 @@ cc_library_headers {
 // ========================================================
 
 cc_library {
+    name: "libstdc++",
     defaults: [
         "libc_defaults",
         "bug_24465209_workaround",
@@ -1791,7 +1959,6 @@ cc_library {
         "bionic/__cxa_pure_virtual.cpp",
         "bionic/new.cpp",
     ],
-    name: "libstdc++",
     static_ndk_lib: true,
     static_libs: ["libasync_safe"],
     apex_available: [
@@ -1891,8 +2058,6 @@ cc_defaults {
     crt: true,
     cflags: [
         "-Wno-gcc-compat",
-        "-Wall",
-        "-Werror",
     ],
     sanitize: {
         never: true,
@@ -2028,8 +2193,7 @@ cc_library_static {
         "bionic/libc/platform",
     ],
     cflags: [
-        "-Wall",
-        "-Werror",
+        "-DBIONIC_RUST_BAREMETAL",
     ],
     asflags: [
         "-DBIONIC_RUST_BAREMETAL",
@@ -2045,6 +2209,9 @@ cc_library_static {
         arm64: {
             srcs: [
                 "arch-arm64/string/__memcpy_chk.S",
+            ],
+            whole_static_libs: [
+                "libc_bionic_portable_simd_arm64_no_ifuncs",
             ],
         },
         x86: {
@@ -2066,19 +2233,20 @@ cc_library_static {
                 "arch-x86_64/string/sse2-stpncpy-slm.S",
                 "arch-x86_64/string/sse2-strcat-slm.S",
                 "arch-x86_64/string/sse2-strcpy-slm.S",
-                "arch-x86_64/string/sse2-strlen-slm.S",
                 "arch-x86_64/string/sse2-strncat-slm.S",
                 "arch-x86_64/string/sse2-strncpy-slm.S",
                 "arch-x86_64/string/sse4-memcmp-slm.S",
                 "arch-x86_64/string/ssse3-strcmp-slm.S",
                 "arch-x86_64/string/ssse3-strncmp-slm.S",
             ],
+            whole_static_libs: [
+                "libc_bionic_portable_simd_x86_64_no_ifuncs",
+            ],
         },
     },
     whole_static_libs: [
         "//external/llvm-libc:llvmlibc",
         "libarm-optimized-routines-mem",
-        "libc_netbsd",
     ],
     system_shared_libs: [],
     nocrt: true,
@@ -2092,6 +2260,51 @@ cc_library_static {
     lto: {
         never: true,
     },
+}
+
+// ========================================================
+// libc dependencies for LFI projects
+// ========================================================
+
+cc_library_static {
+    name: "libc_lfi",
+    header_libs: ["libc_headers"],
+    export_header_lib_headers: [
+        "libc_headers",
+    ],
+    include_dirs: [
+        "bionic/libc/platform",
+    ],
+    whole_static_libs: [
+        "libarm-optimized-routines-mem",
+    ],
+    system_shared_libs: [],
+    nocrt: true,
+    stl: "none",
+    lfi_supported: true,
+    arch: {
+        arm: {
+            enabled: false,
+        },
+        arm64: {
+            enabled: true,
+        },
+        x86: {
+            enabled: false,
+        },
+        x86_64: {
+            enabled: false,
+        },
+    },
+    min_sdk_version: "apex_inherit",
+    apex_available: [
+        "com.android.media.swcodec",
+    ],
+    visibility: [
+        "//external/libopus:__subpackages__",
+        "//system/lfi:__subpackages__",
+        "//build/soong:__subpackages__",
+    ],
 }
 
 // ========================================================
@@ -2197,12 +2410,18 @@ ndk_library {
     name: "libc",
     symbol_file: "libc.map.txt",
     first_version: "9",
+    // This runtime library does not depend on ART at all, so it simply gets an
+    // empty denylist.
+    bypass_artless_denylist: true,
 }
 
 ndk_library {
     name: "libstdc++",
     symbol_file: "libstdc++.map.txt",
     first_version: "9",
+    // This runtime library does not depend on ART at all, so it simply gets an
+    // empty denylist.
+    bypass_artless_denylist: true,
 }
 
 // Export these headers for toolbox to process
@@ -2224,7 +2443,6 @@ cc_defaults {
     cflags: [
         "-dD",
         "-E",
-        "-Wall",
         "-Werror",
         // Soong implicitly adds a -c argument that we override with -E.
         // Suppress Clang's error about the unused -c argument.
@@ -2634,10 +2852,6 @@ cc_library {
     ],
 
     export_include_dirs: ["seccomp/include"],
-    cflags: [
-        "-Wall",
-        "-Werror",
-    ],
     shared: {
         shared_libs: ["libbase"],
     },
@@ -2687,6 +2901,7 @@ cc_library_host_static {
         },
     },
     stl: "none",
+    has_no_aidl_srcs: true,
 }
 
 cc_library_host_static {
@@ -2711,6 +2926,7 @@ cc_library_host_static {
         },
     },
     stl: "none",
+    has_no_aidl_srcs: true,
 }
 
 // Export kernel uapi headers to be used in the musl sysroot.

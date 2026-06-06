@@ -16,10 +16,6 @@
 
 #include <android/api-level.h>
 
-// __register_atfork wasn't available until android-23. When using libc.a, we're
-// using the latest library regardless of target API level.
-#if defined(_FORCE_CRT_ATFORK) || __ANDROID_API__ >= 23
-
 extern void* __dso_handle;
 
 extern int __register_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void), void* dso);
@@ -32,5 +28,3 @@ __attribute__ ((visibility ("hidden")))
 int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)) {
   return __register_atfork(prepare, parent, child, &__dso_handle);
 }
-
-#endif

@@ -15,7 +15,6 @@
 //
 
 package {
-    default_team: "trendy_team_native_tools_libraries",
     default_applicable_licenses: ["bionic_benchmarks_license"],
 }
 
@@ -36,11 +35,19 @@ cc_defaults {
     cflags: [
         "-O2",
         "-fno-builtin",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
         "-Wno-gcc-compat",
         "-Wunused",
+
+        // Disable stack variable initialization for just the benchmarking
+        // test harness code
+        "-ftrivial-auto-var-init=uninitialized",
+
+        // FORTIFY also leads us to silently benchmarking the wrong function
+        // sometimes. If someone wants to benchmark FORTIFY, they should
+        // specifically call the relevant FORTIFY'ed function.
+        "-U_FORTIFY_SOURCE",
+        "-D_FORTIFY_SOURCE=0",
+        "-D__BIONIC_DECLARE_FORTIFY_HELPERS",
     ],
     srcs: [
         "bionic_benchmarks.cpp",
@@ -49,6 +56,7 @@ cc_defaults {
         "get_heap_size_benchmark.cpp",
         "inttypes_benchmark.cpp",
         "malloc_benchmark.cpp",
+        "malloc_dispatch_benchmark.cpp",
         "malloc_sql_benchmark.cpp",
         "malloc_map_benchmark.cpp",
         "math_benchmark.cpp",
@@ -61,6 +69,7 @@ cc_defaults {
         "syscall_mm_benchmark.cpp",
         "time_benchmark.cpp",
         "unistd_benchmark.cpp",
+        "wchar_benchmark.cpp",
         "wctype_benchmark.cpp",
     ],
     shared_libs: ["liblog"],
@@ -80,14 +89,14 @@ cc_defaults {
             ],
         },
     },
+    data: [
+        ":bench-dispatch",
+    ],
 }
 
 cc_defaults {
     name: "bionic-benchmarks-extras-defaults",
     cflags: [
-        "-Wall",
-        "-Wextra",
-        "-Werror",
         "-Wunused",
     ],
 }
@@ -182,6 +191,23 @@ cc_binary {
                 "libmeminfo",
                 "libprocinfo",
             ],
+        },
+    },
+}
+
+cc_binary {
+    name: "bench-dispatch",
+    srcs: ["bench_dispatch.cpp"],
+    static_libs: ["libbase"],
+    host_supported: true,
+
+    compile_multilib: "both",
+    multilib: {
+        lib32: {
+            suffix: "32",
+        },
+        lib64: {
+            suffix: "64",
         },
     },
 }

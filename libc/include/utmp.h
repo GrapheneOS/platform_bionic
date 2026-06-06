@@ -128,11 +128,7 @@ void endutent(void);
  * See also forkpty() which combines openpty(), fork(), and login_tty().
  *
  * Returns 0 on success and returns -1 and sets `errno` on failure.
- *
- * Available since API level 23.
  */
-#if __BIONIC_AVAILABILITY_GUARD(23)
-int login_tty(int __fd) __INTRODUCED_IN(23);
-#endif /* __BIONIC_AVAILABILITY_GUARD(23) */
+int login_tty(int __fd);
 
 __END_DECLS

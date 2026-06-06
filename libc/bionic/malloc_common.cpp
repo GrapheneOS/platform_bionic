@@ -86,6 +86,26 @@ extern "C" void free(void* mem) {
   }
 }
 
+extern "C" void free_sized(void* mem, size_t size) {
+  auto dispatch_table = GetDispatchTable();
+  mem = MaybeUntagAndCheckPointer(mem);
+  if (__predict_false(dispatch_table != nullptr)) {
+    dispatch_table->free_sized(mem, size);
+  } else {
+    Malloc(free_sized)(mem, size);
+  }
+}
+
+extern "C" void free_aligned_sized(void* mem, size_t align, size_t size) {
+  auto dispatch_table = GetDispatchTable();
+  mem = MaybeUntagAndCheckPointer(mem);
+  if (__predict_false(dispatch_table != nullptr)) {
+    dispatch_table->free_aligned_sized(mem, align, size);
+  } else {
+    Malloc(free_aligned_sized)(mem, align, size);
+  }
+}
+
 extern "C" struct mallinfo mallinfo() {
   auto dispatch_table = GetDispatchTable();
   if (__predict_false(dispatch_table != nullptr)) {
@@ -210,14 +230,12 @@ extern "C" __attribute__((__noinline__)) void* realloc(void* old_mem, size_t byt
 }
 
 extern "C" void* reallocarray(void* old_mem, size_t item_count, size_t item_size) {
-  size_t new_size;
-  if (__builtin_mul_overflow(item_count, item_size, &new_size)) {
-    warning_log("reallocaray(%p, %zu, %zu) failed: returning null pointer",
-                old_mem, item_count, item_size);
-    errno = ENOMEM;
-    return nullptr;
+  auto dispatch_table = GetDispatchTable();
+  old_mem = MaybeUntagAndCheckPointer(old_mem);
+  if (__predict_false(dispatch_table != nullptr)) {
+    return MaybeTagPointer(dispatch_table->reallocarray(old_mem, item_count, item_size));
   }
-  return realloc(old_mem, new_size);
+  return MaybeTagPointer(Malloc(reallocarray)(old_mem, item_count, item_size));
 }
 
 #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
@@ -330,30 +348,41 @@ extern "C" int __sanitizer_malloc_info(int, FILE*) {
   errno = ENOTSUP;
   return -1;
 }
+
+extern "C" void __sanitizer_free_sized(void* ptr, size_t) {
+  __sanitizer_free(ptr);
+}
+
+extern "C" void __sanitizer_free_aligned_sized(void* ptr, size_t, size_t) {
+  __sanitizer_free(ptr);
+}
 #endif
 // =============================================================================
 
 static constexpr MallocDispatch __libc_malloc_default_dispatch __attribute__((unused)) = {
-  Malloc(calloc),
-  Malloc(free),
-  Malloc(mallinfo),
-  Malloc(malloc),
-  Malloc(malloc_usable_size),
-  Malloc(memalign),
-  Malloc(posix_memalign),
+    Malloc(calloc),
+    Malloc(free),
+    Malloc(free_sized),
+    Malloc(free_aligned_sized),
+    Malloc(mallinfo),
+    Malloc(malloc),
+    Malloc(malloc_usable_size),
+    Malloc(memalign),
+    Malloc(posix_memalign),
 #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
-  Malloc(pvalloc),
+    Malloc(pvalloc),
 #endif
-  Malloc(realloc),
+    Malloc(realloc),
+    Malloc(reallocarray),
 #if defined(HAVE_DEPRECATED_MALLOC_FUNCS)
-  Malloc(valloc),
+    Malloc(valloc),
 #endif
-  Malloc(malloc_iterate),
-  Malloc(malloc_disable),
-  Malloc(malloc_enable),
-  Malloc(mallopt),
-  Malloc(aligned_alloc),
-  Malloc(malloc_info),
+    Malloc(malloc_iterate),
+    Malloc(malloc_disable),
+    Malloc(malloc_enable),
+    Malloc(mallopt),
+    Malloc(aligned_alloc),
+    Malloc(malloc_info),
 };
 
 const MallocDispatch* NativeAllocatorDispatch() {

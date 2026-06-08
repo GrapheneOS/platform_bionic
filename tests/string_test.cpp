@@ -435,6 +435,23 @@ TEST(STRING_TEST, strchr_with_0) {
   EXPECT_TRUE(strchr(buf, '\0') == (buf + strlen(s)));
 }
 
+TEST(STRING_TEST, strchr_int_to_char_cast) {
+  char buf[10];
+  buf[0] = static_cast<char>(0xff);
+  buf[1] = '\0';
+
+  // 0xff (255) and 0x1ff should both match the 0xff byte.
+  EXPECT_EQ(buf, strchr(buf, 0xff));
+  EXPECT_EQ(buf, strchr(buf, 0x1ff));
+
+#if !defined(NOFORTIFY)
+#if defined(__BIONIC__)
+  EXPECT_EQ(buf, __strchr_chk(buf, 0xff, 2));
+  EXPECT_EQ(buf, __strchr_chk(buf, 0x1ff, 2));
+#endif
+#endif
+}
+
 TEST(STRING_TEST, strchr_multiple) {
   char str[128];
   memset(str, 'a', sizeof(str) - 1);

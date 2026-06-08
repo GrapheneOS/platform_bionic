@@ -214,7 +214,7 @@ PSIMD_LIBC_FUNCTION(char*, strchrnul, const char* s_raw, int c) {
 
 PSIMD_LIBC_FUNCTION(char*, strchr, const char* s_raw, int c) {
   char* result = PSIMD_LIBC_FUNCTION_NAME(strchrnul)(s_raw, c);
-  if (*result != c) {
+  if (*result != static_cast<char>(c)) {
     return nullptr;
   }
   return result;
@@ -228,7 +228,7 @@ PSIMD_LIBC_FUNCTION(char*, __strchr_chk, const char* s_raw, int c, size_t s_len)
     __fortify_fatal("strchr: prevented read past end of buffer");
   }
   const char* result = reinterpret_cast<const char*>(*maybe_result);
-  if (*result != c) {
+  if (*result != static_cast<char>(c)) {
     return nullptr;
   }
   return const_cast<char*>(result);

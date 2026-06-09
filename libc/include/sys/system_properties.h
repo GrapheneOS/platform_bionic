@@ -38,6 +38,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <bits/timespec.h>
+
 __BEGIN_DECLS
 
 /** An opaque structure representing a system property. */
@@ -88,6 +90,7 @@ void __system_property_read_callback(const prop_info* _Nonnull __pi,
  */
 int __system_property_foreach(void (* _Nonnull __callback)(const prop_info* _Nonnull __pi, void* _Nullable __cookie), void* _Nullable __cookie);
 
+#if __BIONIC_AVAILABILITY_GUARD(26)
 /**
  * Waits for the specific system property identified by `pi` to be updated
  * past `old_serial`. Waits no longer than `relative_timeout`, or forever
@@ -102,9 +105,6 @@ int __system_property_foreach(void (* _Nonnull __callback)(const prop_info* _Non
  *
  * Available since API level 26.
  */
-struct timespec;
-
-#if __BIONIC_AVAILABILITY_GUARD(26)
 bool __system_property_wait(const prop_info* _Nullable __pi, uint32_t __old_serial, uint32_t* _Nonnull __new_serial_ptr, const struct timespec* _Nullable __relative_timeout)
     __INTRODUCED_IN(26);
 #endif

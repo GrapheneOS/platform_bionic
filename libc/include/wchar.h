@@ -169,10 +169,10 @@ FILE* _Nullable open_wmemstream(wchar_t* _Nonnull * _Nonnull __ptr, size_t* _Non
 wchar_t* _Nullable wcsdup(const wchar_t* _Nonnull __s);
 size_t wcsnlen(const wchar_t* _Nonnull __s, size_t __n);
 
-/** ASCII-only; use mbtowc() instead. */
-wint_t btowc(int __ch) __attribute__((__deprecated__("ASCII-only; use mbtowc() instead")));
-/** ASCII-only; use wctomb() instead. */
-int wctob(wint_t __wc) __attribute__((__deprecated__("ASCII-only; use wctomb() instead")));
+/** ASCII-only; use mbrtowc() instead. */
+wint_t btowc(int __ch) __attribute__((__deprecated__("ASCII-only; use mbrtowc() instead")));
+/** ASCII-only; use wcrtomb() instead. */
+int wctob(wint_t __wc) __attribute__((__deprecated__("ASCII-only; use wcrtomb() instead")));
 
 __END_DECLS
 

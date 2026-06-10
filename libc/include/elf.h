@@ -177,8 +177,11 @@ typedef Elf64_Xword Elf64_Relr;
 
 /* http://www.sco.com/developers/gabi/latest/ch4.symtab.html */
 #define ELF_ST_INFO(b,t) (((b) << 4) + ((t) & 0xf))
-#define ELF32_ST_INFO(b,t) ELF_ST_INFO(b,t)
-#define ELF64_ST_INFO(b,t) ELF_ST_INFO(b,t)
+#define ELF32_ST_INFO ELF_ST_INFO
+#define ELF64_ST_INFO ELF_ST_INFO
+#define ELF_ST_VISIBILITY(o) ((o) & 3)
+#define ELF32_ST_VISIBILITY ELF_ST_VISIBILITY
+#define ELF64_ST_VISIBILITY ELF_ST_VISIBILITY
 
 /* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define GRP_MASKOS   0x0ff00000

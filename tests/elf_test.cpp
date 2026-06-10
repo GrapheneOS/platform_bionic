@@ -42,3 +42,10 @@ TEST(elf, have_ELF_ST_INFO_macros) {
   ASSERT_EQ(STB_LOCAL, ELF64_ST_BIND(info));
   ASSERT_EQ(STT_HIPROC, ELF64_ST_TYPE(info));
 }
+
+// https://github.com/android/ndk/issues/2239
+TEST(elf, have_ELF_ST_VISIBILITY_macros) {
+  uint8_t other = 0xf;
+  ASSERT_EQ(STV_PROTECTED, ELF32_ST_VISIBILITY(other));
+  ASSERT_EQ(STV_PROTECTED, ELF64_ST_VISIBILITY(other));
+}

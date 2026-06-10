@@ -50,8 +50,9 @@ int __get_cpu_count(const char* sys_file) {
     // Setting this buffer at 4096 bytes handles systems with hundreds
     // of cores and meets the page size.
     char buf[4096] __attribute__((__uninitialized__));
-    ssize_t rc = read(fd, buf, sizeof(buf));
+    ssize_t rc = read(fd, buf, sizeof(buf) - 1);
     if (rc > 0) {
+      buf[rc] = '\0';
       cpu_count = GetCpuCountFromString(buf);
     }
     close(fd);

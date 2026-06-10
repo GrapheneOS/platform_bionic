@@ -122,12 +122,14 @@ static sysconf_caches* __sysconf_caches() {
       if (level == 1) {
         snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu0/cache/index%d/type", i);
         FILE* fp = fopen(path, "re");
-        char type = fgetc(fp);
-        fclose(fp);
-        if (type == 'D') {
-          info.l1_d = c;
-        } else if (type == 'I') {
-          info.l1_i = c;
+        if (fp != nullptr) {
+          char type = fgetc(fp);
+          fclose(fp);
+          if (type == 'D') {
+            info.l1_d = c;
+          } else if (type == 'I') {
+            info.l1_i = c;
+          }
         }
       } else if (level == 2) {
         info.l2 = c;

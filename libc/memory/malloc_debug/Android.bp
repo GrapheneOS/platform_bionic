@@ -3,6 +3,7 @@
 // ==============================================================
 // Used by libmemunreachable
 package {
+    default_team: "trendy_team_native_tools_libraries",
     default_applicable_licenses: ["bionic_libc_license"],
 }
 
@@ -155,6 +156,37 @@ cc_test {
         // and thus can't be built with _FORTIFY_SOURCE=3.
         "-U_FORTIFY_SOURCE",
         "-D_FORTIFY_SOURCE=2",
+    ],
+}
+
+// Needed for testing backtrace_get since the function tries to remove
+// functions within the same elf entry.
+cc_library {
+    name: "libbacktrace_wrapper",
+    srcs: ["tests/backtrace_wrapper.cpp"],
+
+    static_libs: [
+        "libc_malloc_debug_backtrace",
+    ],
+}
+
+cc_test {
+    name: "malloc_debug_backtrace_tests",
+    test_suites: ["device-tests"],
+    isolated: true,
+
+    srcs: [
+        "tests/backtrace_tests.cpp",
+    ],
+
+    shared_libs: [
+        "libbacktrace_wrapper",
+        "libbase",
+        "libunwindstack",
+    ],
+
+    data: [
+        ":libbacktrace_wrapper",
     ],
 }
 

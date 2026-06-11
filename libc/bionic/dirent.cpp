@@ -40,7 +40,7 @@
 
 #include "private/bionic_fortify.h"
 #include "private/ErrnoRestorer.h"
-#include "private/ScopedPthreadMutexLocker.h"
+#include "private/ScopedMutexLock.h"
 
 extern "C" int __getdents64(unsigned int, dirent*, unsigned int);
 
@@ -131,7 +131,7 @@ static dirent* __readdir_locked(DIR* d) {
 
 dirent* readdir(DIR* d) {
   CHECK_DIR(d);
-  ScopedPthreadMutexLocker locker(&d->mutex_);
+  ScopedMutexLock lock(&d->mutex_);
   return __readdir_locked(d);
 }
 __strong_alias(readdir64, readdir);
@@ -144,7 +144,7 @@ int readdir_r(DIR* d, dirent* entry, dirent** result) {
   *result = nullptr;
   errno = 0;
 
-  ScopedPthreadMutexLocker locker(&d->mutex_);
+  ScopedMutexLock lock(&d->mutex_);
 
   dirent* next = __readdir_locked(d);
   if (errno != 0 && next == nullptr) {
@@ -175,7 +175,7 @@ int closedir(DIR* d) {
 void rewinddir(DIR* d) {
   CHECK_DIR(d);
 
-  ScopedPthreadMutexLocker locker(&d->mutex_);
+  ScopedMutexLock lock(&d->mutex_);
   lseek(d->fd_, 0, SEEK_SET);
   d->available_bytes_ = 0;
   d->current_pos_ = 0L;
@@ -184,7 +184,7 @@ void rewinddir(DIR* d) {
 void seekdir(DIR* d, long offset) {
   CHECK_DIR(d);
 
-  ScopedPthreadMutexLocker locker(&d->mutex_);
+  ScopedMutexLock lock(&d->mutex_);
   off_t ret = lseek(d->fd_, offset, SEEK_SET);
   if (ret != -1L) {
     d->available_bytes_ = 0;

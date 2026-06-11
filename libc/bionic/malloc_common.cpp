@@ -39,7 +39,7 @@
 #include <stdio.h>
 
 #include <platform/bionic/malloc.h>
-#include <private/ScopedPthreadMutexLocker.h>
+#include <private/ScopedMutexLock.h>
 #include <private/bionic_config.h>
 #include <private/bionic_defs.h>
 
@@ -125,7 +125,7 @@ extern "C" int malloc_info(int options, FILE* fp) {
 extern "C" int mallopt(int param, int value) {
   // Some are handled by libc directly rather than by the allocator.
   if (param == M_BIONIC_SET_HEAP_TAGGING_LEVEL) {
-    ScopedPthreadMutexLocker locker(&g_heap_tagging_lock);
+    ScopedMutexLock lock(&g_heap_tagging_lock);
     return SetHeapTaggingLevel(static_cast<HeapTaggingLevel>(value));
   }
   if (param == M_BIONIC_ZERO_INIT) {

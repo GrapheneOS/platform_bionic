@@ -58,7 +58,6 @@
 #include <android/dlext.h>
 
 #include <platform/bionic/malloc.h>
-#include <private/ScopedPthreadMutexLocker.h>
 #include <private/bionic_config.h>
 #include <private/bionic_defs.h>
 #include <private/bionic_malloc_dispatch.h>

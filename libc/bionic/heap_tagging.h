@@ -36,7 +36,7 @@
 // synchronization required.
 void SetDefaultHeapTaggingLevel();
 
-// Lock for the heap tagging level. You may find ScopedPthreadMutexLocker
+// Lock for the heap tagging level. You may find ScopedMutexLock
 // useful for RAII on this lock.
 extern pthread_mutex_t g_heap_tagging_lock;
 

@@ -1212,3 +1212,52 @@ TEST(android_mallopt, decay_time_set_using_env_variable) {
   GTEST_SKIP() << "bionic-only test";
 #endif
 }
+
+TEST(android_mallopt, get_fault_information_errors) {
+#if defined(__BIONIC__)
+  SKIP_WITHOUT_SCUDO;
+
+  EXPECT_ERRNO_FAILURE(
+      EINVAL, false,
+      android_mallopt(M_GET_FAULT_INFORMATION, nullptr, sizeof(android_mallopt_fault_info_t)));
+
+  android_mallopt_fault_info_t info;
+  EXPECT_ERRNO_FAILURE(EINVAL, false,
+                       android_mallopt(M_GET_FAULT_INFORMATION, &info, sizeof(info) - 1));
+  EXPECT_ERRNO_FAILURE(EINVAL, false,
+                       android_mallopt(M_GET_FAULT_INFORMATION, &info, sizeof(info) + 1));
+#else
+  GTEST_SKIP() << "bionic-only test";
+#endif
+}
+
+TEST(android_mallopt, get_fault_information_scudo) {
+#if defined(__BIONIC__)
+  SKIP_WITHOUT_SCUDO;
+
+  android_mallopt_fault_info_t info = {};
+  ASSERT_TRUE(android_mallopt(M_GET_FAULT_INFORMATION, &info, sizeof(info)));
+  // Check that reports are empty since a fault address of 0 is not valid.
+  for (const auto& report : info.reports) {
+    EXPECT_EQ(android_mallopt_error_report_t::NONE, report.type);
+  }
+#else
+  GTEST_SKIP() << "bionic-only test";
+#endif
+}
+
+TEST(android_mallopt, get_fault_information_other) {
+#if defined(__BIONIC__)
+  SKIP_WITH_HWASAN;  // hwasan confuses the scudo check.
+
+  if (android::base::running_with_scudo()) {
+    GTEST_SKIP() << "Test requires running on a device without Scudo.";
+  }
+
+  android_mallopt_fault_info_t info = {};
+  EXPECT_ERRNO_FAILURE(ENOSYS, false,
+                       android_mallopt(M_GET_FAULT_INFORMATION, &info, sizeof(info)));
+#else
+  GTEST_SKIP() << "bionic-only test";
+#endif
+}

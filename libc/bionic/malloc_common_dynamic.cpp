@@ -401,12 +401,6 @@ static bool CheckLoadMallocDebug(char** options) {
   return true;
 }
 
-extern "C" const char* __scudo_get_stack_depot_addr();
-extern "C" const char* __scudo_get_region_info_addr();
-extern "C" const char* __scudo_get_ring_buffer_addr();
-extern "C" size_t __scudo_get_ring_buffer_size();
-extern "C" size_t __scudo_get_stack_depot_size();
-
 // Initializes memory allocation framework once per process.
 void MallocInitImpl(libc_globals* globals) {
   char prop[PROP_VALUE_MAX];
@@ -414,13 +408,8 @@ void MallocInitImpl(libc_globals* globals) {
 
   MaybeInitGwpAsanFromLibc(globals);
 
-#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
-  __libc_shared_globals()->scudo_stack_depot = __scudo_get_stack_depot_addr();
-  __libc_shared_globals()->scudo_region_info = __scudo_get_region_info_addr();
-  __libc_shared_globals()->scudo_ring_buffer = __scudo_get_ring_buffer_addr();
-  __libc_shared_globals()->scudo_ring_buffer_size = __scudo_get_ring_buffer_size();
-  __libc_shared_globals()->scudo_stack_depot_size = __scudo_get_stack_depot_size();
-#endif
+  // Used by debuggerd handler code.
+  __libc_shared_globals()->android_mallopt_func = android_mallopt;
 
   // Prefer malloc debug since it existed first and is a more complete
   // malloc interceptor than the hooks.

@@ -29,11 +29,17 @@
 #include <errno.h>
 #include <stdatomic.h>
 
+#include <platform/bionic/macros.h>
 #include <platform/bionic/malloc.h>
+#include <private/ScopedPthreadMutexLocker.h>
 #include <private/bionic_globals.h>
 
 #include "gwp_asan_wrappers.h"
 #include "malloc_limit.h"
+
+#if defined(USE_SCUDO)
+#include <scudo/interface.h>
+#endif
 
 #if !defined(LIBC_STATIC)
 #include <stdio.h>
@@ -48,6 +54,73 @@ extern _Atomic bool gZygoteChildProfileable;
 bool WriteMallocLeakInfo(FILE* fp);
 bool GetMallocLeakInfo(android_mallopt_leak_info_t* leak_info);
 bool FreeMallocLeakInfo(android_mallopt_leak_info_t* leak_info);
+#endif
+
+#if defined(USE_SCUDO)
+// Verify the Scudo and android_mallopt enum values are the same.
+static_assert(static_cast<size_t>(scudo_error_type::UNKNOWN) ==
+                  static_cast<size_t>(android_mallopt_error_report_t::NONE),
+              "Mismatch between UNKNOWN and NONE values.");
+static_assert(static_cast<size_t>(scudo_error_type::USE_AFTER_FREE) ==
+                  static_cast<size_t>(android_mallopt_error_report_t::USE_AFTER_FREE),
+              "Mismatch between USE_AFTER_FREE values.");
+static_assert(static_cast<size_t>(scudo_error_type::BUFFER_OVERFLOW) ==
+                  static_cast<size_t>(android_mallopt_error_report_t::BUFFER_OVERFLOW),
+              "Mismatch between BUFFER_OVERFLOW values.");
+static_assert(static_cast<size_t>(scudo_error_type::BUFFER_UNDERFLOW) ==
+                  static_cast<size_t>(android_mallopt_error_report_t::BUFFER_UNDERFLOW),
+              "Mismatch between BUFFER_UNDERFLOW values.");
+
+bool HandleFaultInfo(void* arg) {
+  // The scudo_error_info structure is large so we don't want it on the
+  // stack. Since this should only be called infrequently, use a static
+  // data structure and lock around its use.
+  static pthread_mutex_t scudo_lock = PTHREAD_MUTEX_INITIALIZER;
+  static scudo_error_info error_data;
+  ScopedPthreadMutexLocker lock(&scudo_lock);
+  android_mallopt_fault_info_t* info = reinterpret_cast<android_mallopt_fault_info_t*>(arg);
+
+  // Verify that the android_mallopt structures match the Scudo structures.
+  static_assert(arraysize(error_data.reports) == arraysize(info->reports),
+                "Mismatched number of reports between Scudo and android_mallopt");
+  static_assert(arraysize(error_data.reports[0].allocation_trace) ==
+                    arraysize(info->reports[0].allocation_trace),
+                "Mismatch number of entries in allocation trace between Scudo and android_mallopt");
+  static_assert(
+      sizeof(error_data.reports[0].allocation_trace) == sizeof(info->reports[0].allocation_trace),
+      "Mismatch size of allocation trace between Scudo and android_mallopt");
+  static_assert(
+      arraysize(error_data.reports[0].deallocation_trace) ==
+          arraysize(info->reports[0].deallocation_trace),
+      "Mismatch number of entries in deallocation trace between Scudo and android_mallopt");
+  static_assert(sizeof(error_data.reports[0].deallocation_trace) ==
+                    sizeof(info->reports[0].deallocation_trace),
+                "Mismatch size of deallocation trace between Scudo and android_mallopt");
+
+  error_data = {};
+  __scudo_get_fault_error_info(info->fault_address, &error_data);
+  for (size_t i = 0; i < arraysize(error_data.reports); i++) {
+    const struct scudo_error_report& report = error_data.reports[i];
+    // UNKNOWN means there is no report.
+    if (report.error_type == scudo_error_type::UNKNOWN) {
+      break;
+    }
+    // All these values match one-to-one with the internal scudo values.
+    info->reports[i].type =
+        static_cast<android_mallopt_error_report_t::error_type>(report.error_type);
+    info->reports[i].allocation_address = report.allocation_address;
+    info->reports[i].allocation_size = report.allocation_size;
+
+    info->reports[i].allocation_tid = report.allocation_tid;
+    memcpy(info->reports[i].allocation_trace, report.allocation_trace,
+           sizeof(report.allocation_trace));
+
+    info->reports[i].deallocation_tid = report.deallocation_tid;
+    memcpy(info->reports[i].deallocation_trace, report.deallocation_trace,
+           sizeof(report.deallocation_trace));
+  }
+  return true;
+}
 #endif
 
 // =============================================================================
@@ -84,6 +157,18 @@ extern "C" bool android_mallopt(int opcode, void* arg, size_t arg_size) {
   }
   if (opcode == M_SET_ALLOCATION_LIMIT_BYTES) {
     return LimitEnable(arg, arg_size);
+  }
+  if (opcode == M_GET_FAULT_INFORMATION) {
+    if (arg == nullptr || arg_size != sizeof(android_mallopt_fault_info_t)) {
+      errno = EINVAL;
+      return false;
+    }
+#if !defined(USE_SCUDO)
+    errno = ENOSYS;
+    return false;
+#else
+    return HandleFaultInfo(arg);
+#endif
   }
 
 #if defined(LIBC_STATIC)

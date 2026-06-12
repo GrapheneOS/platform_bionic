@@ -29,11 +29,6 @@ cc_library_static {
 
     native_coverage: false,
 
-    // -Wno-error=format-zero-length needed for gcc to compile.
-    cflags: [
-        "-Wno-error=format-zero-length",
-    ],
-
     apex_available: [
         "//apex_available:platform",
         "com.android.runtime",
@@ -92,10 +87,8 @@ cc_library {
     },
     native_coverage: false,
 
-    // -Wno-error=format-zero-length needed for gcc to compile.
     cflags: [
         "-fno-stack-protector",
-        "-Wno-error=format-zero-length",
         "-Wthread-safety",
     ],
 
@@ -136,7 +129,6 @@ cc_defaults {
     ],
 
     cflags: [
-        "-Wno-error=format-zero-length",
         "-O0",
     ],
 }

@@ -31,7 +31,7 @@
 
 #include <platform/bionic/macros.h>
 #include <platform/bionic/malloc.h>
-#include <private/ScopedPthreadMutexLocker.h>
+#include <private/ScopedMutexLock.h>
 #include <private/bionic_globals.h>
 
 #include "gwp_asan_wrappers.h"
@@ -77,7 +77,7 @@ bool HandleFaultInfo(void* arg) {
   // data structure and lock around its use.
   static pthread_mutex_t scudo_lock = PTHREAD_MUTEX_INITIALIZER;
   static scudo_error_info error_data;
-  ScopedPthreadMutexLocker lock(&scudo_lock);
+  ScopedMutexLock lock(&scudo_lock);
   android_mallopt_fault_info_t* info = reinterpret_cast<android_mallopt_fault_info_t*>(arg);
 
   // Verify that the android_mallopt structures match the Scudo structures.

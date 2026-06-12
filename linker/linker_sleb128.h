@@ -44,14 +44,16 @@ class sleb128_decoder {
 
   size_t pop_front() {
     size_t value = 0;
-    static const size_t size = CHAR_BIT * sizeof(value);
+    static const size_t size = 8 * sizeof(value);
 
     size_t shift = 0;
     uint8_t byte;
-
     do {
       if (current_ >= end_) {
         async_safe_fatal("sleb128_decoder ran out of bounds");
+      }
+      if (shift >= size) {
+        async_safe_fatal("sleb128_decoder overflow");
       }
       byte = *current_++;
       value |= (static_cast<size_t>(byte & 127) << shift);
@@ -79,13 +81,15 @@ class uleb128_decoder {
 
     size_t shift = 0;
     uint8_t byte;
-
     do {
       if (current_ >= end_) {
         async_safe_fatal("uleb128_decoder ran out of bounds");
       }
+      if (shift >= 8 * sizeof(uint64_t)) {
+        async_safe_fatal("uleb128_decoder overflow");
+      }
       byte = *current_++;
-      value |= (static_cast<size_t>(byte & 127) << shift);
+      value |= (static_cast<uint64_t>(byte & 127) << shift);
       shift += 7;
     } while (byte & 128);
 

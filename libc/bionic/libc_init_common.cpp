@@ -44,7 +44,7 @@
 #include <unistd.h>
 
 #include "heap_tagging.h"
-#include "private/ScopedPthreadMutexLocker.h"
+#include "private/ScopedMutexLock.h"
 #include "private/WriteProtected.h"
 #include "private/bionic_defs.h"
 #include "private/bionic_globals.h"
@@ -133,7 +133,7 @@ __libc_init_mte_late() {
   event.sigev_notify_function = [](union sigval) {
     async_safe_format_log(ANDROID_LOG_INFO, "libc",
                           "Downgrading MTE to async.");
-    ScopedPthreadMutexLocker l(&g_heap_tagging_lock);
+    ScopedMutexLock l(&g_heap_tagging_lock);
     SetHeapTaggingLevel(M_HEAP_TAGGING_LEVEL_ASYNC);
     timer_delete(timer);
   };

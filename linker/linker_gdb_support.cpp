@@ -30,7 +30,7 @@
 
 #include <pthread.h>
 
-#include "private/ScopedPthreadMutexLocker.h"
+#include "private/ScopedMutexLock.h"
 
 // This function is an empty stub where GDB locates a breakpoint to get notified
 // about linker activity.
@@ -74,7 +74,7 @@ static void remove_link_map_from_debug_map(link_map* map) {
 }
 
 void notify_gdb_of_load(link_map* map) {
-  ScopedPthreadMutexLocker locker(&g__r_debug_mutex);
+  ScopedMutexLock lock(&g__r_debug_mutex);
 
   _r_debug.r_state = r_debug::RT_ADD;
   rtld_db_dlactivity();
@@ -86,7 +86,7 @@ void notify_gdb_of_load(link_map* map) {
 }
 
 void notify_gdb_of_unload(link_map* map) {
-  ScopedPthreadMutexLocker locker(&g__r_debug_mutex);
+  ScopedMutexLock lock(&g__r_debug_mutex);
 
   _r_debug.r_state = r_debug::RT_DELETE;
   rtld_db_dlactivity();

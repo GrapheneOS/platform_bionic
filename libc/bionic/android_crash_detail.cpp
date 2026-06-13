@@ -39,7 +39,7 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 
-#include "private/ScopedPthreadMutexLocker.h"
+#include "private/ScopedMutexLock.h"
 #include "private/bionic_defs.h"
 #include "private/bionic_globals.h"
 
@@ -66,7 +66,7 @@ crash_detail_t* android_crash_detail_register(const void* name, size_t name_size
       return head;
     }
   }
-  ScopedPthreadMutexLocker locker(&__libc_shared_globals()->crash_detail_page_lock);
+  ScopedMutexLock lock(&__libc_shared_globals()->crash_detail_page_lock);
   struct crash_detail_page_t* prev = nullptr;
   struct crash_detail_page_t* page = __libc_shared_globals()->crash_detail_page;
   if (page != nullptr && page->used == kNumCrashDetails) {

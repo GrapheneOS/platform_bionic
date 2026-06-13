@@ -494,7 +494,7 @@ int pthread_create(pthread_t* thread_out, pthread_attr_t const* attr,
     int clone_errno = errno;
     // We don't have to unlock the mutex at all because clone(2) failed so there's no child waiting to
     // be unblocked, but we're about to unmap the memory the mutex is stored in, so this serves as a
-    // reminder that you can't rewrite this function to use a ScopedPthreadMutexLocker.
+    // reminder that you can't rewrite this function to use a ScopedMutexLock.
     thread->startup_handshake_lock.unlock();
     if (thread->mmap_size != 0) {
       munmap(thread->mmap_base, thread->mmap_size);

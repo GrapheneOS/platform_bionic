@@ -40,7 +40,7 @@
 
 #include "private/bionic_defs.h"
 #include "private/bionic_globals.h"
-#include "private/ScopedPthreadMutexLocker.h"
+#include "private/ScopedMutexLock.h"
 
 struct abort_msg_t {
   size_t size;
@@ -72,7 +72,7 @@ static void fill_abort_message_magic(magic_abort_msg_t* new_magic_abort_message)
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 void android_set_abort_message(const char* msg) {
-  ScopedPthreadMutexLocker locker(&__libc_shared_globals()->abort_msg_lock);
+  ScopedMutexLock lock(&__libc_shared_globals()->abort_msg_lock);
 
   if (__libc_shared_globals()->abort_msg != nullptr) {
     // We already have an abort message.

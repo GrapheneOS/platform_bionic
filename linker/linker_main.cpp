@@ -457,7 +457,7 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
     }
   }
 
-  const char** needed_library_names = &needed_library_name_list[0];
+  const char** needed_library_names = needed_library_name_list.data();
   size_t needed_libraries_count = needed_library_name_list.size();
 
   if (needed_libraries_count > 0 &&

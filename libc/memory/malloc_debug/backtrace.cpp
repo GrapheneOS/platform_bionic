@@ -53,13 +53,9 @@ typedef struct _Unwind_Context __unwind_context;
 static MapData g_map_data;
 static MapEntry g_current_code_map;
 
-static _Unwind_Reason_Code find_current_map(__unwind_context* context, void*) {
-  uintptr_t ip = _Unwind_GetIP(context);
-
-  if (ip == 0) {
-    return _URC_END_OF_STACK;
-  }
-  auto map = g_map_data.find(ip);
+static _Unwind_Reason_Code find_current_map(__unwind_context*, void*) {
+  // Find the map that contains our functions.
+  auto map = g_map_data.find(reinterpret_cast<uintptr_t>(backtrace_get));
   if (map != nullptr) {
     g_current_code_map = *map;
   }
@@ -113,6 +109,9 @@ static _Unwind_Reason_Code trace_function(__unwind_context* context, void* arg) 
 }
 
 size_t backtrace_get(uintptr_t* frames, size_t frame_count) {
+  if (frame_count == 0) {
+    return 0;
+  }
   stack_crawl_state_t state(frames, frame_count);
   _Unwind_Backtrace(trace_function, &state);
   return state.cur_frame;

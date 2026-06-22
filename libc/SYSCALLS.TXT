@@ -141,7 +141,6 @@ writev(int, const struct iovec*, int)  all
 __fcntl64:fcntl64(int, int, void*)  lp32
 __fcntl:fcntl(int, int, void*)  lp64
 flock(int, int)   all
-__fchmod:fchmod(int, mode_t)  all
 __pipe2:pipe2(int*, int) all
 __dup:dup(int)  all
 __dup3:dup3(int, int, int)   all
@@ -160,7 +159,9 @@ __getdents64:getdents64(unsigned int, struct dirent*, unsigned int)   all
 
 __openat:openat(int, const char*, int, mode_t) all
 __faccessat:faccessat(int, const char*, int)  all
-__fchmodat:fchmodat(int, const char*, mode_t)  all
+__fchmod:fchmod(int, mode_t) all
+__fchmodat:fchmodat(int, const char*, mode_t) all
+__fchmodat2:fchmodat2(int, const char*, mode_t, int) all
 fchownat(int, const char*, uid_t, gid_t, int)  all
 fstatat64|fstatat:fstatat64(int, const char*, struct stat*, int)   lp32
 fstatat64|fstatat:newfstatat(int, const char*, struct stat*, int)  lp64

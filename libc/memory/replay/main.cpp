@@ -172,12 +172,6 @@ static void ProcessDump(const memory_trace::Entry* entries, size_t num_entries,
 
   NativePrintInfo("Final ");
 
-  // Free any outstanding pointers.
-  // This allows us to run a tool like valgrind to verify that no memory
-  // is leaked and everything is accounted for during a run.
-  threads.FinishAll();
-  pointers.FreeAll();
-
   // Print out the total time making all allocation calls.
   char buffer[256];
   uint64_t total_nsecs = threads.total_time_nsecs();
@@ -193,6 +187,14 @@ static void ProcessDump(const memory_trace::Entry* entries, size_t num_entries,
   printf("Native Allocator Stats:\n");
   PrintLogStats("system");
   PrintLogStats("main");
+
+  // Free any outstanding pointers.
+  // This allows us to run a tool like valgrind to verify that no memory
+  // is leaked and everything is accounted for during a run.
+  // Do this after all other data has been gathered to avoid polluting
+  // any other information.
+  threads.FinishAll();
+  pointers.FreeAll();
 }
 
 int main(int argc, char** argv) {

@@ -31,7 +31,10 @@ rt_sigreturn(unsigned long)	all
 rt_tgsigqueueinfo(pid_t, pid_t, int, siginfo_t*)	all
 restart_syscall()	all
 
-# The public API doesn't set errno, so we call this via inline assembler.
+# Normally this is done via VDSO, but even the fallback uses inline assembler
+# because it's meant for use from ifunc resolvers where we can't necessarily
+# touch errno (which the generated stub would potentially do), and the function
+# is specified as not touching errno for that reason anyway.
 riscv_hwprobe(riscv_hwprobe*, size_t, size_t, unsigned long*, unsigned) riscv64
 
 # vfork is used by bionic (and java.lang.ProcessBuilder) on some

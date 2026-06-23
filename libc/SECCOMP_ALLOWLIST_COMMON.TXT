@@ -106,9 +106,6 @@ faccessat2(int, const char*, int, int) all
 landlock_add_rule(int, uint64_t, const void*, uint32_t) all
 landlock_create_ruleset(const landlock_ruleset_attr*, size_t, uint64_t) all
 landlock_restrict_self(int, uint64_t) all
-# Since Linux 6.6, not in glibc. Common requested to reimplement fchmodat()
-# for better source compatibility, but tricky to retcon into all the seccomp filters.
-fchmodat2(int, const char*, mode_t, int) all
 # Since Linux 6.13, not in glibc.
 setxattrat(int, const char*, unsigned, const char*, const xattr_args*, size_t) all
 getxattrat(int, const char*, unsigned, const char*, xattr_args*, size_t) all

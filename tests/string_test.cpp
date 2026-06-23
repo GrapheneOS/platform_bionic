@@ -2410,3 +2410,69 @@ TEST(STRING_TEST, strtok_r) {
   EXPECT_STREQ("world", strtok_r(nullptr, "\x80", &p));
   EXPECT_EQ(nullptr, strtok_r(nullptr, "\x80", &p));
 }
+
+// https://github.com/android/ndk/issues/2240
+#if !defined(NOFORTIFY)
+TEST(STRING_TEST, __stpncpy_chk2_return_value) {
+#if defined(__BIONIC__)
+  char buffer[32];
+
+  size_t dst_len = sizeof(buffer);
+  char* p = __stpncpy_chk2(buffer, "prefix_", dst_len, dst_len, sizeof("prefix_"));
+  ASSERT_EQ('\0', *p);
+  dst_len -= strlen("prefix_");
+
+  p = __stpncpy_chk2(p, "suffix", dst_len, dst_len, sizeof("suffix"));
+  ASSERT_EQ('\0', *p);
+
+  ASSERT_STREQ("prefix_suffix", buffer);
+#else
+  GTEST_SKIP() << "__strncpy_chk2() not available";
+#endif
+}
+#endif
+
+#if !defined(NOFORTIFY)
+TEST(STRING_TEST, __stpncpy_chk2_bounds) {
+#if defined(__BIONIC__) && !defined(NOFORTIFY)
+  char src[32];
+  char dst[32];
+  memset(src, 'a', sizeof(src));
+  src[31] = '\0';
+
+  EXPECT_DEATH(__stpncpy_chk2(dst, src, 16, 32, 15),
+               "stpncpy: detected read past end of 15-byte buffer");
+  EXPECT_DEATH(__stpncpy_chk2(dst, src, 33, 32, 32),
+               "stpncpy: prevented 33-byte write into 32-byte buffer");
+  EXPECT_DEATH(__stpncpy_chk2(dst, src, 32, 32, 10),
+               "stpncpy: detected read past end of 10-byte buffer");
+
+  memset(dst, 'b', sizeof(dst));
+  ASSERT_EQ(dst + 31, __stpncpy_chk2(dst, src, 32, 32, 32));
+  ASSERT_EQ(0, memcmp(dst, src, 32));
+
+  memset(dst, 'b', sizeof(dst));
+  ASSERT_EQ(dst + 16, __stpncpy_chk2(dst, src, 16, 32, 16));
+
+  {
+    std::vector<char> expected;
+    expected.append_range(std::views::repeat('a', 16));
+    expected.append_range(std::views::repeat('b', 16));
+    ASSERT_EQ(0, memcmp(dst, expected.data(), 32));
+  }
+
+  memset(dst, 'b', sizeof(dst));
+  src[9] = '\0';
+  ASSERT_EQ(dst + 9, __stpncpy_chk2(dst, src, 32, 32, 10));
+  {
+    std::vector<char> expected;
+    expected.append_range(std::views::repeat('a', 9));
+    expected.append_range(std::views::repeat('\0', 23));
+    ASSERT_EQ(0, memcmp(dst, expected.data(), 32));
+  }
+#else
+  GTEST_SKIP() << "__strncpy_chk2() not available";
+#endif
+}
+#endif  // !NOFORTIFY
+

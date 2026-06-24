@@ -35,28 +35,43 @@
 #include "private/ScopedFd.h"
 
 extern "C" int __fchmodat(int, const char*, mode_t);
+extern "C" int __fchmodat2(int, const char*, mode_t, int flags);
 
-int fchmodat(int dirfd, const char* pathname, mode_t mode, int flags) {
-  if ((flags & ~AT_SYMLINK_NOFOLLOW) != 0) {
+int __fchmodat_fallback_for_old_kernels(int dirfd, const char* path, mode_t mode, int flags) {
+  // AT_SYMLINK_NOFOLLOW is the only flag we have a fallback implementation for.
+  if (flags != AT_SYMLINK_NOFOLLOW) {
     errno = EINVAL;
     return -1;
   }
 
-  if (flags & AT_SYMLINK_NOFOLLOW) {
-    // Emulate AT_SYMLINK_NOFOLLOW using the mechanism described
-    // at https://sourceware.org/bugzilla/show_bug.cgi?id=14578
-    // comment #10
+  // Emulate AT_SYMLINK_NOFOLLOW using the mechanism described
+  // at https://sourceware.org/bugzilla/show_bug.cgi?id=14578
+  // comment #10.
+  ScopedFd fd(openat(dirfd, path, O_PATH | O_NOFOLLOW | O_CLOEXEC));
+  if (fd.get() == -1) return -1;
 
-    ScopedFd fd(openat(dirfd, pathname, O_PATH | O_NOFOLLOW | O_CLOEXEC));
-    if (fd.get() == -1) return -1;
+  // POSIX requires that ENOTSUP be returned when the system
+  // doesn't support setting the mode of a symbolic link.
+  // This is true for all Linux kernels.
+  // We rely on the O_PATH compatibility layer added in the
+  // fchmod() function to get errno correct.
+  return fchmod(fd.get(), mode);
+}
 
-    // POSIX requires that ENOTSUP be returned when the system
-    // doesn't support setting the mode of a symbolic link.
-    // This is true for all Linux kernels.
-    // We rely on the O_PATH compatibility layer added in the
-    // fchmod() function to get errno correct.
-    return fchmod(fd.get(), mode);
-  }
+int fchmodat(int dirfd, const char* path, mode_t mode, int flags) {
+  // Kernels >= 6.6 have an fchmodat2() system call that corresponds
+  // to POSIX fchmodat(); older kernels have an fchmodat() system call
+  // that doesn't take a flags argument.
 
-  return __fchmodat(dirfd, pathname, mode);
+  // We still give the easy cases to fchmodat() because all kernels
+  // support that, and it's the historical behavior (so unsurprising
+  // for anyone with a custom seccomp filter).
+  if (flags == 0) return __fchmodat(dirfd, path, mode);
+
+  // Interesting cases with flags go to fchmodat2(), if it's available.
+  int result = __fchmodat2(dirfd, path, mode, flags);
+  if (result != -1 || errno != ENOSYS) return result;
+
+  // TODO: remove this when we no longer support kernels < 6.6 without fchmodat2().
+  return __fchmodat_fallback_for_old_kernels(dirfd, path, mode, flags);
 }

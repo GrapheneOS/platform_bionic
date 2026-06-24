@@ -15,315 +15,177 @@
  */
 
 #include <stdint.h>
+#include <sys/mman.h>
 
+#include <format>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <android-base/file.h>
 #include <gtest/gtest.h>
 
 #include "NativeInfo.h"
+#include "Utils.h"
 
 class NativeInfoTest : public ::testing::Test {
  protected:
   void SetUp() override {
     tmp_file_ = new TemporaryFile();
     ASSERT_TRUE(tmp_file_->fd != -1);
+    maps_data = "";
+    maps.clear();
+    page_size = getpagesize();
   }
 
-  void TearDown() override { delete tmp_file_; }
+  void TearDown() override {
+    for (auto& [ptr, size] : maps) {
+      munmap(ptr, size);
+    }
+    delete tmp_file_;
+  }
+
+  void* CreateMap(const size_t num_pages, const std::string& name) {
+    size_t bytes = num_pages * page_size;
+    void* map = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (map == MAP_FAILED) {
+      return nullptr;
+    }
+    maps.emplace_back(map, bytes);
+    uintptr_t map_start = reinterpret_cast<uintptr_t>(map);
+    maps_data += std::format("{:x}-{:x} rw-p 00000000 00:00 0          {}\n", map_start,
+                             map_start + bytes, name);
+    return map;
+  }
+
+  void AddMap(const size_t num_pages, const size_t present_pages, const std::string& name) {
+    size_t bytes = num_pages * page_size;
+    void* map = CreateMap(num_pages, name);
+    ASSERT_TRUE(map != nullptr);
+    MakeAllocationResident(map, bytes, present_pages * page_size, page_size);
+  }
 
   TemporaryFile* tmp_file_ = nullptr;
+  std::string maps_data;
+  std::vector<std::pair<void*, size_t>> maps;
+  size_t page_size;
 };
 
 TEST_F(NativeInfoTest, no_matching) {
-  std::string smaps_data =
-      "b6f1a000-b6f1c000 rw-p 00000000 00:00 0          [anon:thread signal stack]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   12 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:thread signal stack]\n";
-  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, smaps_data.c_str(), smaps_data.size())) !=
-              -1);
+  AddMap(/*num_pages*/ 3, /*present_pages*/ 3, "[anon:thread signal stack]");
+
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
   ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
 
   size_t rss_bytes = 1;
   size_t va_bytes = 1;
   NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
-  ASSERT_EQ(0U, rss_bytes);
   ASSERT_EQ(0U, va_bytes);
+  ASSERT_EQ(0U, rss_bytes);
 }
 
-TEST_F(NativeInfoTest, multiple_anons) {
-  std::string smaps_data =
-      "b6f1a000-b6f1c000 rw-p 00000000 00:00 0          [anon:libc_malloc]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   12 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:libc_malloc]\n"
-      "b6f1e000-b6f1f000 rw-p 00000000 00:00 0          [anon:libc_malloc]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   20 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:libc_malloc]\n"
-      "b6f2e000-b6f2f000 rw-p 00000000 00:00 0\n"
-      "Size:                  8 kB\n"
-      "Rss:                   24 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:\n";
-  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, smaps_data.c_str(), smaps_data.size())) !=
-              -1);
+TEST_F(NativeInfoTest, all_matching_maps) {
+  size_t total_va_pages = 0;
+  size_t total_present_pages = 0;
+
+  AddMap(/*num_pages*/ 3, /*present_pages*/ 3, "[anon:libc_malloc]");
+  total_va_pages += 3;
+  total_present_pages += 3;
+
+  AddMap(/*num_pages*/ 5, /*present_pages*/ 5, "[anon:scudo:primary]");
+  total_va_pages += 5;
+  total_present_pages += 5;
+
+  AddMap(/*num_pages*/ 7, /*present_pages*/ 7, "[anon:scudo:secondary]");
+  total_va_pages += 7;
+  total_present_pages += 7;
+
+  AddMap(/*num_pages*/ 10, /*present_pages*/ 10, "[anon:GWP-ASan]");
+  total_va_pages += 10;
+  total_present_pages += 10;
+
+  AddMap(/*num_pages*/ 15, /*present_pages*/ 15, "[heap]");
+  total_va_pages += 15;
+  total_present_pages += 15;
+
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
   ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
 
   size_t rss_bytes = 1;
   size_t va_bytes = 1;
   NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
-  ASSERT_EQ(32768U, rss_bytes);
-  ASSERT_EQ(12288U, va_bytes);
+  ASSERT_EQ(total_va_pages * page_size, va_bytes);
+  ASSERT_EQ(total_present_pages * page_size, rss_bytes);
 }
 
-TEST_F(NativeInfoTest, multiple_heaps) {
-  std::string smaps_data =
-      "b6f1a000-b6f1c000 rw-p 00000000 00:00 0          [heap]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   24 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [heap]\n"
-      "b6f1e000-b6f1f000 rw-p 00000000 00:00 0          [heap]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   20 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [heap]\n"
-      "b6f2e000-b6f2f000 rw-p 00000000 00:00 0\n"
-      "Size:                  8 kB\n"
-      "Rss:                   24 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:\n";
-  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, smaps_data.c_str(), smaps_data.size())) !=
-              -1);
+TEST_F(NativeInfoTest, mix_maps) {
+  size_t total_va_pages = 0;
+  size_t total_present_pages = 0;
+
+  AddMap(/*num_pages*/ 10, /*present_pages*/ 10, "[heap]");
+  total_va_pages += 10;
+  total_present_pages += 10;
+
+  AddMap(/*num_pages*/ 11, /*present_pages*/ 11, "[anon:skip]");
+
+  AddMap(/*num_pages*/ 12, /*present_pages*/ 12, "[anon:libc_malloc]");
+  total_va_pages += 12;
+  total_present_pages += 12;
+
+  AddMap(/*num_pages*/ 13, /*present_pages*/ 13, "[anon:nothing]");
+  AddMap(/*num_pages*/ 14, /*present_pages*/ 14, "/system/lib/libc.so");
+
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
   ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
 
   size_t rss_bytes = 1;
   size_t va_bytes = 1;
   NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
-  ASSERT_EQ(45056U, rss_bytes);
-  ASSERT_EQ(12288U, va_bytes);
+  EXPECT_EQ(total_va_pages * page_size, va_bytes);
+  EXPECT_EQ(total_present_pages * page_size, rss_bytes);
 }
 
-TEST_F(NativeInfoTest, mix_heap_anon) {
-  std::string smaps_data =
-      "b6f1a000-b6f1c000 rw-p 00000000 00:00 0          [heap]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   32 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [heap]\n"
-      "b6f1e000-b6f1f000 rw-p 00000000 00:00 0          [anon:skip]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   32 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:skip]\n"
-      "b6f2e000-b6f2f000 rw-p 00000000 00:00 0          [anon:libc_malloc]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   40 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:libc_malloc]\n"
-      "b6f3e000-b6f3f000 rw-p 00000000 00:00 0\n"
-      "Size:                  8 kB\n"
-      "Rss:                   24 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:\n"
-      "b6f4e000-b6f6f000 rw-p 00000000 00:00 0          [anon:scudo:test]\n"
-      "Size:                  8 kB\n"
-      "Rss:                   52 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:scudo:test]\n"
-      "b8f4c000-b8f4d000 rw-p 00000000 00:00 0          [anon:GWP-ASan Guard Page]\n"
-      "Size:                  4 kB\n"
-      "Rss:                   0 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:GWP-ASan Guard Page]\n"
-      "b8f4d000-b8f4e000 rw-p 00000000 00:00 0          [anon:GWP-ASan Alive Slot]\n"
-      "Size:                  4 kB\n"
-      "Rss:                   4 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:GWP-ASan Alive Slot]\n"
-      "b8f4e000-b8f4f000 rw-p 00000000 00:00 0          [anon:GWP-ASan Guard Page]\n"
-      "Size:                  4 kB\n"
-      "Rss:                   0 kB\n"
-      "Pss:                   0 kB\n"
-      "Shared_Clean:          0 kB\n"
-      "Shared_Dirty:          0 kB\n"
-      "Private_Clean:         0 kB\n"
-      "Private_Dirty:         0 kB\n"
-      "Referenced:            0 kB\n"
-      "Anonymous:             0 kB\n"
-      "AnonHugePages:         0 kB\n"
-      "Swap:                  0 kB\n"
-      "KernelPageSize:        4 kB\n"
-      "MMUPageSize:           4 kB\n"
-      "Locked:                0 kB\n"
-      "Name:           [anon:GWP-ASan Guard Page]\n";
+TEST_F(NativeInfoTest, partial_present_maps) {
+  size_t total_va_pages = 0;
+  size_t total_present_pages = 0;
 
-  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, smaps_data.c_str(), smaps_data.size())) !=
-              -1);
+  AddMap(/*num_pages*/ 6, /*present_pages*/ 1, "[anon:libc_malloc]");
+  total_va_pages += 6;
+  total_present_pages += 1;
+
+  AddMap(/*num_pages*/ 10, /*present_pages*/ 2, "[anon:scudo:primary]");
+  total_va_pages += 10;
+  total_present_pages += 2;
+
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
   ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
 
   size_t rss_bytes = 1;
   size_t va_bytes = 1;
   NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
-  EXPECT_EQ(131072U, rss_bytes);
-  EXPECT_EQ(159744U, va_bytes);
+  ASSERT_EQ(total_va_pages * page_size, va_bytes);
+  ASSERT_EQ(total_present_pages * page_size, rss_bytes);
+}
+
+TEST_F(NativeInfoTest, large_map) {
+  if (page_size > 4096) {
+    GTEST_SKIP() << "Page size " << page_size << " is too large to run this test properly.";
+  }
+
+  size_t total_va_pages = 0;
+  size_t total_present_pages = 0;
+
+  // Needs to be larger than the array in GetRssBytes (set to 4096 currently).
+  AddMap(/*num_pages*/ 6000, /*present_pages*/ 6000, "[anon:libc_malloc]");
+  total_va_pages += 6000;
+  total_present_pages += 6000;
+
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
+  ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
+
+  size_t rss_bytes = 1;
+  size_t va_bytes = 1;
+  NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
+  ASSERT_EQ(total_va_pages * page_size, va_bytes);
+  ASSERT_EQ(total_present_pages * page_size, rss_bytes);
 }

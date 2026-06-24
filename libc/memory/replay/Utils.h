@@ -16,7 +16,9 @@
 
 #pragma once
 
+#include <err.h>
 #include <stdint.h>
+#include <sys/mman.h>
 #include <time.h>
 
 __attribute__((always_inline)) static uint64_t Nanotime() {
@@ -45,4 +47,28 @@ __attribute__((always_inline)) static void MakeAllocationResident(void* ptr, siz
   for (size_t i = start; i < nbytes; i += pagesize) {
     data[i] = 1;
   }
+}
+
+__attribute__((always_inline)) static size_t GetRssBytes(uintptr_t start, uintptr_t end) {
+  size_t rss_bytes = 0;
+  uintptr_t page_size = getpagesize();
+  unsigned char present[4096];
+  while (start < end) {
+    uintptr_t length = end - start;
+    size_t num_pages = length / page_size;
+    if (num_pages > sizeof(present)) {
+      length = sizeof(present) * page_size;
+      num_pages = sizeof(present);
+    }
+    if (mincore(reinterpret_cast<void*>(start), length, present) == -1) {
+      err(1, "mincore failed");
+    }
+    for (size_t i = 0; i < num_pages; i++) {
+      if (present[i]) {
+        rss_bytes += page_size;
+      }
+    }
+    start += length;
+  }
+  return rss_bytes;
 }

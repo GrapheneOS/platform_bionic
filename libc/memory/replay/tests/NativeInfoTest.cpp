@@ -16,6 +16,7 @@
 
 #include <stdint.h>
 #include <sys/mman.h>
+#include <unistd.h>
 
 #include <format>
 #include <string>
@@ -235,6 +236,78 @@ TEST_F(NativeInfoTest, print_info) {
   captured.Stop();
 
   std::string output = captured.str();
-  EXPECT_NE(output.find("Prefix: Native RSS:"), std::string::npos);
-  EXPECT_NE(output.find("Prefix: Native VA Space:"), std::string::npos);
+  EXPECT_MATCH(output, "Prefix: Native RSS:");
+  EXPECT_MATCH(output, "Prefix: Native VA Space:");
+  EXPECT_NOT_MATCH(output, "Max Native RSS:");
+  EXPECT_NOT_MATCH(output, "Max Native VA Space:");
+}
+
+TEST_F(NativeInfoTest, print_info_with_max) {
+  android::base::CapturedStdout captured;
+  NativePrintInfo("Prefix: ", /*display_max*/ true);
+  captured.Stop();
+
+  std::string output = captured.str();
+  EXPECT_MATCH(output, "Prefix: Native RSS:");
+  EXPECT_MATCH(output, "Prefix: Native VA Space:");
+  EXPECT_MATCH(output, "Max Native RSS:");
+  EXPECT_MATCH(output, "Max Native VA Space:");
+}
+
+TEST_F(NativeInfoTest, verify_info_values) {
+  AddMap(/*num_pages*/ 6, /*present_pages*/ 6, "[anon:libc_malloc]");
+  NativeSetMapsFile(tmp_file_->path);
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
+
+  android::base::CapturedStdout captured;
+  NativePrintInfo("", /*display_max*/ true);
+  captured.Stop();
+  std::string output = captured.str();
+
+  std::string expected_rss = std::format("Native RSS: {}", 6 * page_size);
+  std::string expected_va = std::format("Native VA Space: {}", 6 * page_size);
+  EXPECT_MATCH(output, expected_rss);
+  EXPECT_MATCH(output, expected_va);
+  EXPECT_MATCH(output, "Max " + expected_rss);
+  EXPECT_MATCH(output, "Max " + expected_va);
+
+  // Verfy sizes increase.
+  AddMap(/*num_pages*/ 3, /*present_pages*/ 3, "[anon:libc_malloc]");
+  ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
+
+  captured.Reset();
+  captured.Start();
+  NativePrintInfo("", /*display_max*/ true);
+  captured.Stop();
+  output = captured.str();
+
+  expected_rss = std::format("Native RSS: {}", 9 * page_size);
+  expected_va = std::format("Native VA Space: {}", 9 * page_size);
+  EXPECT_MATCH(output, expected_rss);
+  EXPECT_MATCH(output, expected_va);
+  EXPECT_MATCH(output, "Max " + expected_rss);
+  EXPECT_MATCH(output, "Max " + expected_va);
+
+  // Remove all of the original maps and a single map, max should stay the same.
+  maps_data.clear();
+  AddMap(/*num_pages*/ 2, /*present_pages*/ 2, "[anon:libc_malloc]");
+  ASSERT_TRUE(lseek(tmp_file_->fd, 0, SEEK_SET) != off_t(-1));
+  ASSERT_TRUE(ftruncate(tmp_file_->fd, 0) == 0);
+  ASSERT_TRUE(TEMP_FAILURE_RETRY(write(tmp_file_->fd, maps_data.c_str(), maps_data.size())) != -1);
+
+  captured.Reset();
+  captured.Start();
+  NativePrintInfo("", /*display_max*/ true);
+  captured.Stop();
+  output = captured.str();
+
+  expected_rss = std::format("Native RSS: {}", 2 * page_size);
+  expected_va = std::format("Native VA Space: {}", 2 * page_size);
+  EXPECT_MATCH(output, expected_rss);
+  EXPECT_MATCH(output, expected_va);
+  expected_rss = std::format("Max Native RSS: {}", 9 * page_size);
+  expected_va = std::format("Max Native VA Space: {}", 9 * page_size);
+  EXPECT_MATCH(output, expected_rss);
+  EXPECT_MATCH(output, expected_va);
 }

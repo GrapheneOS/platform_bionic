@@ -69,8 +69,10 @@ int fchmodat(int dirfd, const char* path, mode_t mode, int flags) {
   if (flags == 0) return __fchmodat(dirfd, path, mode);
 
   // Interesting cases with flags go to fchmodat2(), if it's available.
+  int saved_errno = errno;
   int result = __fchmodat2(dirfd, path, mode, flags);
   if (result != -1 || errno != ENOSYS) return result;
+  errno = saved_errno;
 
   // TODO: remove this when we no longer support kernels < 6.6 without fchmodat2().
   return __fchmodat_fallback_for_old_kernels(dirfd, path, mode, flags);

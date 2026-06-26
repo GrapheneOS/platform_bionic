@@ -35,6 +35,7 @@
 #include <string_view>
 #include <vector>
 
+#include <android-base/silent_death_test.h>
 #include <android-base/test_utils.h>
 
 #include "buffer_tests.h"
@@ -42,8 +43,12 @@
 
 #if defined(NOFORTIFY)
 #define STRING_TEST string_nofortify
+#define STRING_DEATH_TEST string_death_nofortify
+using string_death_nofortify = SilentDeathTest;
 #else
 #define STRING_TEST string
+#define STRING_DEATH_TEST string_death
+using string_death = SilentDeathTest;
 #endif
 
 #if defined(__BIONIC__)
@@ -1773,7 +1778,7 @@ TEST(STRING_TEST, strrchr_chk_overread) {
 #endif  // !NOFORTIFY
 
 #if !defined(NOFORTIFY)
-TEST(STRING_TEST, strchr_chk_bounds) {
+TEST_F(STRING_DEATH_TEST, strchr_chk_bounds) {
 #if defined(__BIONIC__)
   char buf[32];
   memset(buf, 'A', sizeof(buf) - 1);
@@ -1801,7 +1806,7 @@ TEST(STRING_TEST, strchr_chk_bounds) {
 #endif  // !NOFORTIFY
 
 #if !defined(NOFORTIFY)
-TEST(STRING_TEST, strrchr_chk_bounds) {
+TEST_F(STRING_DEATH_TEST, strrchr_chk_bounds) {
 #if defined(__BIONIC__)
   char buf[32];
   memset(buf, 'A', sizeof(buf));
@@ -1830,7 +1835,7 @@ TEST(STRING_TEST, strrchr_chk_bounds) {
 #endif  // !NOFORTIFY
 
 #if !defined(NOFORTIFY)
-TEST(STRING_TEST, strcpy_chk_bounds) {
+TEST_F(STRING_DEATH_TEST, strcpy_chk_bounds) {
 #if defined(__BIONIC__)
   char src[32];
   char dst[32];
@@ -1849,7 +1854,7 @@ TEST(STRING_TEST, strcpy_chk_bounds) {
 #endif  // !NOFORTIFY
 
 #if !defined(NOFORTIFY)
-TEST(STRING_TEST, strncpy_chk2_bounds) {
+TEST_F(STRING_DEATH_TEST, strncpy_chk2_bounds) {
 #if defined(__BIONIC__)
   char src[32];
   char dst[32];

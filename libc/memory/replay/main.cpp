@@ -170,7 +170,7 @@ static void ProcessDump(const memory_trace::Entry* entries, size_t num_entries,
   // Wait for all threads to stop processing actions.
   threads.WaitForAllToQuiesce();
 
-  NativePrintInfo("Final ");
+  NativePrintInfo("Final ", /*display_max*/ true);
 
   // Print out the total time making all allocation calls.
   char buffer[256];

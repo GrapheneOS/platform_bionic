@@ -84,18 +84,18 @@ we use to generate the headers.
 ```bash
 # Create a directory for the kernel and clone the repo into it
 # Replace '~/android-kernel' with your preferred path
-git clone https://android.googlesource.com/kernel/common/ ~/android-kernel
+git clone https://android.googlesource.com/kernel/common/ -b android-mainline
 
-cd ~/android-kernel
+cd ~/common
 
 # (Optional) Add mainline remote if you need to pull from there
 # Using https instead of git:// for better compatibility
 git remote add mainline https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git
-git fetch mainline --tags
+git tag | grep android-mainline-
 
 # IMPORTANT: Checkout the specific branch or tag you need
 # (e.g., specific version like android-mainline-7.0)
-git checkout tags/android-mainline-<version>
+git checkout android-mainline-<version>
 ```
 
 ## Part 2: Generate Headers in `external/kernel-headers`
@@ -105,7 +105,9 @@ that you clone a new source tree to avoid any errors potentially caused by in
 progress changes.
 
 ```bash
-cd $HOME/android
+cd ~/android
+# or
+cd ~/main
 
 # Setup the build environment
 source build/envsetup.sh
@@ -115,7 +117,7 @@ lunch aosp_arm64-eng # Replace with your usual target
 
 # Run the script to generate headers.
 # Point '--use-kernel-dir' to the directory where you cloned the kernel in Part 1.
-bionic/libc/kernel/tools/generate_uapi_headers.sh --use-kernel-dir ~/android-kernel/common
+$ANDROID_BUILD_TOP/bionic/libc/kernel/tools/generate_uapi_headers.sh --use-kernel-dir ~/common
 ```
 
 ## Part 3: Commit Changes in `external/kernel-headers`
@@ -131,8 +133,13 @@ git add -A
 # View previous commit messages to match the format
 git log -n 5
 
+repo start external-uapi-header-<version> .
+
 # Commit the changes
 git commit
+
+# Set the topic to update-uapi-<version>
+repo upload .
 ```
 
 ## Part 4: Update Bionic and Commit
@@ -148,6 +155,12 @@ bionic/libc/kernel/tools/update_all.py
 
 # Go to bionic directory to commit the changes
 cd bionic
+
+# Don't forget to create a bug in Buganizer.
+# [example](https://buganizer.corp.google.com/issues/528455283)
+
+repo start uapi-header-<version> .
+
 git add -A
 
 # View previous commit messages to match the format
@@ -155,6 +168,9 @@ git log -n 5
 
 # Commit the changes
 git commit
+
+# Set the topic to update-uapi-<version>
+repo upload .
 ```
 
 ## Part 5: Verify by Building and Testing
@@ -174,7 +190,7 @@ make
 # For tips on what changes to look for see the section below.
 
 # Build and Run the tests (recommended way using atest)
-atest bionic-unit-tests debuggerd_tests
+atest bionic-unit-tests debuggerd_test
 ```
 
 ### Tips for inspecting changes

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <android-base/file.h>
+#include <android-base/test_utils.h>
 #include <gtest/gtest.h>
 
 #include "NativeInfo.h"
@@ -188,4 +189,52 @@ TEST_F(NativeInfoTest, large_map) {
   NativeGetInfo(tmp_file_->fd, &rss_bytes, &va_bytes);
   ASSERT_EQ(total_va_pages * page_size, va_bytes);
   ASSERT_EQ(total_present_pages * page_size, rss_bytes);
+}
+
+TEST(NativeInfoFormatTest, format_float) {
+  char buf[256];
+
+  // Test exact division
+  NativeFormatFloat(buf, sizeof(buf), 1024 * 1024, 1024 * 1024);
+  EXPECT_STREQ("1.00", buf);
+
+  // Test rounding down
+  NativeFormatFloat(buf, sizeof(buf), 150, 100);
+  EXPECT_STREQ("1.50", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 154, 100);
+  EXPECT_STREQ("1.54", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 155, 100);
+  EXPECT_STREQ("1.55", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 159, 100);
+  EXPECT_STREQ("1.59", buf);
+
+  // Test rounding
+  NativeFormatFloat(buf, sizeof(buf), 1544, 1000);
+  EXPECT_STREQ("1.54", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 1545, 1000);
+  EXPECT_STREQ("1.55", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 1546, 1000);
+  EXPECT_STREQ("1.55", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 1549, 1000);
+  EXPECT_STREQ("1.55", buf);
+
+  // Buffer truncation safety
+  NativeFormatFloat(buf, 4, 1544, 1000);
+  EXPECT_STREQ("1.5", buf);
+}
+
+TEST_F(NativeInfoTest, print_info) {
+  android::base::CapturedStdout captured;
+  NativePrintInfo("Prefix: ");
+  captured.Stop();
+
+  std::string output = captured.str();
+  EXPECT_NE(output.find("Prefix: Native RSS:"), std::string::npos);
+  EXPECT_NE(output.find("Prefix: Native VA Space:"), std::string::npos);
 }

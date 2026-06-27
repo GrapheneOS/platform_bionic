@@ -31,6 +31,13 @@
 #include "NativeInfo.h"
 #include "Utils.h"
 
+constexpr size_t kMapPath = 128;
+static char g_maps_file[kMapPath] = "/proc/self/maps";
+
+void NativeSetMapsFile(const char* maps_file) {
+  strncpy(g_maps_file, maps_file, sizeof(g_maps_file));
+}
+
 void NativeFormatFloat(char* buffer, size_t buffer_len, uint64_t value, uint64_t divisor) {
   uint64_t hundreds = ((((value % divisor) * 1000) / divisor) + 5) / 10;
   snprintf(buffer, buffer_len, "%" PRIu64 ".%02" PRIu64, value / divisor, hundreds);
@@ -81,16 +88,24 @@ void NativeGetInfo(int maps_fd, size_t* rss_bytes, size_t* va_bytes) {
   *va_bytes = total_va_bytes;
 }
 
-void NativePrintInfo(const char* preamble) {
+void NativePrintInfo(const char* preamble, bool display_max) {
+  static size_t max_rss_bytes = 0;
+  static size_t max_va_bytes = 0;
   size_t rss_bytes;
   size_t va_bytes;
 
-  android::base::unique_fd maps_fd(open("/proc/self/maps", O_RDONLY));
+  android::base::unique_fd maps_fd(open(g_maps_file, O_RDONLY));
   if (maps_fd == -1) {
-    err(1, "Cannot open /proc/self/maps");
+    err(1, "Cannot open %s", g_maps_file);
   }
 
   NativeGetInfo(maps_fd, &rss_bytes, &va_bytes);
+  if (rss_bytes > max_rss_bytes) {
+    max_rss_bytes = rss_bytes;
+  }
+  if (va_bytes > max_va_bytes) {
+    max_va_bytes = va_bytes;
+  }
 
   // Avoid any allocations, so use special non-allocating printfs.
   char buffer[256];
@@ -98,4 +113,11 @@ void NativePrintInfo(const char* preamble) {
   dprintf(STDOUT_FILENO, "%sNative RSS: %zu bytes %sMB\n", preamble, rss_bytes, buffer);
   NativeFormatFloat(buffer, sizeof(buffer), va_bytes, 1024 * 1024);
   dprintf(STDOUT_FILENO, "%sNative VA Space: %zu bytes %sMB\n", preamble, va_bytes, buffer);
+
+  if (display_max) {
+    NativeFormatFloat(buffer, sizeof(buffer), max_rss_bytes, 1024 * 1024);
+    dprintf(STDOUT_FILENO, "Max Native RSS: %zu bytes %sMB\n", max_rss_bytes, buffer);
+    NativeFormatFloat(buffer, sizeof(buffer), max_va_bytes, 1024 * 1024);
+    dprintf(STDOUT_FILENO, "Max Native VA Space: %zu bytes %sMB\n", max_va_bytes, buffer);
+  }
 }

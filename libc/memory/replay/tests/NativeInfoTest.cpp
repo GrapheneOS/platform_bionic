@@ -225,6 +225,16 @@ TEST(NativeInfoFormatTest, format_float) {
   NativeFormatFloat(buf, sizeof(buf), 1549, 1000);
   EXPECT_STREQ("1.55", buf);
 
+  // Test carry-over when fractional part rounds up to 100
+  NativeFormatFloat(buf, sizeof(buf), 1048575, 1048576);
+  EXPECT_STREQ("1.00", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 2097151, 1048576);
+  EXPECT_STREQ("2.00", buf);
+
+  NativeFormatFloat(buf, sizeof(buf), 1995, 1000);
+  EXPECT_STREQ("2.00", buf);
+
   // Buffer truncation safety
   NativeFormatFloat(buf, 4, 1544, 1000);
   EXPECT_STREQ("1.5", buf);

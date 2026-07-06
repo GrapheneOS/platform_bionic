@@ -65,7 +65,4 @@ cc_test_host {
     srcs: [
         "tests/AnalysisTest.cpp",
     ],
-    local_include_dirs: [
-        ".",
-    ],
 }

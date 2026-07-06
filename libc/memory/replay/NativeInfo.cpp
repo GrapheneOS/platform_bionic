@@ -40,7 +40,15 @@ void NativeSetMapsFile(const char* maps_file) {
 
 void NativeFormatFloat(char* buffer, size_t buffer_len, uint64_t value, uint64_t divisor) {
   uint64_t hundreds = ((((value % divisor) * 1000) / divisor) + 5) / 10;
-  snprintf(buffer, buffer_len, "%" PRIu64 ".%02" PRIu64, value / divisor, hundreds);
+  uint64_t whole = value / divisor;
+
+  // Handle carry-over if fractional part rounded up to 100
+  if (hundreds >= 100) {
+    whole += 1;
+    hundreds -= 100;
+  }
+
+  snprintf(buffer, buffer_len, "%" PRIu64 ".%02" PRIu64, whole, hundreds);
 }
 
 void NativeGetInfo(int maps_fd, size_t* rss_bytes, size_t* va_bytes) {

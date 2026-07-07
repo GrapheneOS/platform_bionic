@@ -330,6 +330,7 @@ LIBC {
     execlp;
     execv;
     execve;
+    execveat; # introduced=38
     execvp;
     execvpe;
     exit;

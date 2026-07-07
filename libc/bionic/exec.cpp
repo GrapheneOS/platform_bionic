@@ -31,7 +31,6 @@
 #include <sys/uio.h>
 
 #include <errno.h>
-#include <limits.h>
 #include <paths.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -47,6 +46,8 @@ extern "C" char** environ;
 
 extern "C" int __execve(const char*, char* const*, char* const*);
 
+extern "C" int __execveat(int, const char*, char* const*, char* const*, int);
+
 int execve(const char* file, char* const* argv, char* const* envp) {
   // Ensure that we aren't killed before we get around to installing the
   // real signal handlers later: execve(2) does not change the disposition of
@@ -56,6 +57,12 @@ int execve(const char* file, char* const* argv, char* const* envp) {
   signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
   signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
   return __execve(file, argv, envp);
+}
+
+int execveat(int dir_fd, const char* path, char* const* argv, char* const* envp, int flags) {
+  signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
+  signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
+  return __execveat(dir_fd, path, argv, envp, flags);
 }
 
 enum { ExecL, ExecLE, ExecLP };

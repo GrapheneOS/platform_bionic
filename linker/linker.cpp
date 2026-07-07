@@ -48,6 +48,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include <android-base/parsebool.h>
 #include <android-base/properties.h>
 #include <android-base/scopeguard.h>
 #include <async_safe/log.h>
@@ -3524,7 +3525,9 @@ static void setup_bundle_config() {
   // based on the experimentation flag.
   const char* value = getenv("LD_PREPEND_BUNDLES");
   if (value != nullptr) {
-    g_prepend_bundles_lib_dir = strcmp(value, "1") == 0;
+    g_prepend_bundles_lib_dir =
+        (android::base::ParseBool(value) ==
+         android::base::ParseBoolResult::kTrue);
   }
 }
 #endif

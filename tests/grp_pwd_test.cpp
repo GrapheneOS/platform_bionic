@@ -523,6 +523,19 @@ static void expect_ids(T ids, bool is_group) {
     }
   }
 
+  // AID_PROFCOLLECTD (1104) was added in API level 38, but "trunk stable" means
+  // that the 2027Q* builds are tested with the _previous_ release's CTS.
+  if (android::base::GetIntProperty("ro.build.version.sdk", 0) == 37) {
+#if !defined(AID_PROFCOLLECTD)
+#define AID_PROFCOLLECTD 1104
+#endif
+    ids.erase(AID_PROFCOLLECTD);
+    expected_ids.erase(AID_PROFCOLLECTD);
+    if (getpwuid(AID_PROFCOLLECTD)) {
+      EXPECT_STREQ(getpwuid(AID_PROFCOLLECTD)->pw_name, "profcollectd");
+    }
+  }
+
   EXPECT_EQ(expected_ids, ids) << return_differences();
 }
 #endif

@@ -28,7 +28,6 @@
 
 #include <errno.h>
 #include <stdatomic.h>
-#include <string.h>
 
 #include "pthread_internal.h"
 #include "private/bionic_futex.h"
@@ -48,8 +47,8 @@
  *  - trying to get the read-lock while there is a writer blocks
  *  - a single thread can acquire the lock multiple times in read mode
  *
- *  - Posix states that behavior is undefined (may deadlock) if a thread tries
- *    to acquire the lock
+ *  - POSIX states that behavior is undefined (may deadlock) if a thread tries
+ *    to acquire the lock.
  *      - in write mode while already holding the lock (whether in read or write mode)
  *      - in read mode while already holding the lock in write mode.
  *  - This implementation will return EDEADLK in "write after write" and "read after
@@ -58,8 +57,8 @@
  */
 
 // A rwlockattr is implemented as a 32-bit integer which has following fields:
-//  bits    name              description
-//   1     rwlock_kind       have rwlock preference like PTHREAD_RWLOCK_PREFER_READER_NP.
+//  bits     name              description
+//   1      rwlock_kind       have rwlock preference like PTHREAD_RWLOCK_PREFER_READER_NP.
 //   0      process_shared    set to 1 if the rwlock is shared between processes.
 
 #define RWLOCKATTR_PSHARED_SHIFT 0
@@ -206,6 +205,10 @@ static inline __always_inline bool __state_is_last_reader(int state) {
 
 static inline __always_inline bool __state_have_pending_writers(int state) {
   return state & STATE_HAVE_PENDING_WRITERS_FLAG;
+}
+
+static inline __always_inline bool __state_have_pending_readers(int state) {
+  return state & STATE_HAVE_PENDING_READERS_FLAG;
 }
 
 static inline __always_inline bool __state_have_pending_readers_or_writers(int state) {
@@ -359,6 +362,26 @@ static inline __always_inline int __pthread_rwlock_trywrlock(pthread_rwlock_inte
   return EBUSY;
 }
 
+static void __pthread_rwlock_wake(pthread_rwlock_internal_t* rwlock) {
+  rwlock->pending_lock.lock();
+  if (rwlock->pending_writer_count != 0) {
+    rwlock->pending_writer_wakeup_serial++;
+    rwlock->pending_lock.unlock();
+
+    __futex_wake_ex(&rwlock->pending_writer_wakeup_serial, rwlock->pshared, 1);
+
+  } else if (rwlock->pending_reader_count != 0) {
+    rwlock->pending_reader_wakeup_serial++;
+    rwlock->pending_lock.unlock();
+
+    __futex_wake_ex(&rwlock->pending_reader_wakeup_serial, rwlock->pshared, INT_MAX);
+
+  } else {
+    // It happens when waiters are woken up by timeout.
+    rwlock->pending_lock.unlock();
+  }
+}
+
 static int __pthread_rwlock_timedwrlock(pthread_rwlock_internal_t* rwlock, bool use_realtime_clock,
                                         const timespec* abs_timeout_or_null) {
   if (atomic_load_explicit(&rwlock->writer_tid, memory_order_relaxed) == __get_thread()->tid) {
@@ -397,12 +420,46 @@ static int __pthread_rwlock_timedwrlock(pthread_rwlock_internal_t* rwlock, bool 
     rwlock->pending_lock.lock();
     rwlock->pending_writer_count--;
     if (rwlock->pending_writer_count == 0) {
+      // We don't capture the old state here because we only care about it if we
+      // have timed out.
       atomic_fetch_and_explicit(&rwlock->state, ~STATE_HAVE_PENDING_WRITERS_FLAG,
                                 memory_order_relaxed);
+    }
+    if (futex_result == -ETIMEDOUT) {
+      // Refresh if we have timed out so we can check if we still have any
+      // pending readers.
+      old_state = atomic_load_explicit(&rwlock->state, memory_order_relaxed);
     }
     rwlock->pending_lock.unlock();
 
     if (futex_result == -ETIMEDOUT) {
+      // Prevent Deadlock: As a timed-out writer, we are exiting without acquiring the lock.
+      //
+      // Edge Case: If the previous write owner released the lock after our timeout occurred
+      // before we could acquire pending_lock and decrement pending_writer_count,
+      // its wake signal was consumed by us (since we are already awake). If a "sneaky reader"
+      // then immediately swoops in and acquires the released lock, the state becomes "owned
+      // by readers". In this window, any already-sleeping pending readers will remain asleep
+      // forever, causing a permanent deadlock.
+      //
+      // Resolution: To prevent this deadlock, we check our captured lock state on exit. If the
+      // lock is NOT currently owned by a writer and there are pending readers waiting, we must
+      // explicitly call `__pthread_rwlock_wake()`.
+      //
+      // In the if-case, we notified someone who will eventually handle further notifications.
+      // In the (missing) else-case, either the state after the futex timeout was owned by
+      // another writer, who will wake up any waiters, or there were no pending readers that
+      // needed waking up.
+      //
+      // Since we never actually acquired the lock, the only way in which we interfere with
+      // notification is that a notification may have been directed to us just after we timed
+      // out, and there were no actual waiters, when it should instead have gone to readers.
+      // If there is just a pending writer, we could not have interfered with its
+      // notification, and it will be notified as usual.
+      if (__state_have_pending_readers(old_state) && !__state_owned_by_writer(old_state)) {
+        __pthread_rwlock_wake(rwlock);
+      }
+
       return ETIMEDOUT;
     }
   }
@@ -511,22 +568,7 @@ int pthread_rwlock_unlock(pthread_rwlock_t* rwlock_interface) {
   }
 
   // Wake up pending readers or writers.
-  rwlock->pending_lock.lock();
-  if (rwlock->pending_writer_count != 0) {
-    rwlock->pending_writer_wakeup_serial++;
-    rwlock->pending_lock.unlock();
+  __pthread_rwlock_wake(rwlock);
 
-    __futex_wake_ex(&rwlock->pending_writer_wakeup_serial, rwlock->pshared, 1);
-
-  } else if (rwlock->pending_reader_count != 0) {
-    rwlock->pending_reader_wakeup_serial++;
-    rwlock->pending_lock.unlock();
-
-    __futex_wake_ex(&rwlock->pending_reader_wakeup_serial, rwlock->pshared, INT_MAX);
-
-  } else {
-    // It happens when waiters are woken up by timeout.
-    rwlock->pending_lock.unlock();
-  }
   return 0;
 }

@@ -276,11 +276,11 @@ long fpathconf(int __fd, int __name);
 long pathconf(const char* _Nonnull __path, int __name);
 
 int access(const char* _Nonnull __path, int __mode);
-int faccessat(int __dirfd, const char* _Nonnull __path, int __mode, int __flags);
+int faccessat(int __dir_fd, const char* _Nonnull __path, int __mode, int __flags);
 int link(const char* _Nonnull __old_path, const char* _Nonnull __new_path);
 int linkat(int __old_dir_fd, const char* _Nonnull __old_path, int __new_dir_fd, const char* _Nonnull __new_path, int __flags);
 int unlink(const char* _Nonnull __path);
-int unlinkat(int __dirfd, const char* _Nonnull __path, int __flags);
+int unlinkat(int __dir_fd, const char* _Nonnull __path, int __flags);
 
 /**
  * [chdir(2)](https://man7.org/linux/man-pages/man2/chdir.2.html) changes

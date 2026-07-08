@@ -3267,3 +3267,498 @@ TEST(pthread, PTHREAD_NULL_macro) {
   GTEST_SKIP() << "our host glibc is too old";
 #endif
 }
+
+// Zero Pending Readers
+bool run_race_iteration_zero_readers(int main_sleep_us) {
+  pthread_rwlock_t rwlock = PTHREAD_RWLOCK_INITIALIZER;
+  pthread_rwlockattr_t rwattr;
+
+  pthread_rwlockattr_init(&rwattr);
+  pthread_rwlockattr_setkind_np(&rwattr, PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP);
+  pthread_rwlock_init(&rwlock, &rwattr);
+
+  std::atomic<bool> writer_ready(false);
+
+  // 1. Thread A acquires write lock
+  if (pthread_rwlock_trywrlock(&rwlock) != 0) {
+    return false;
+  }
+
+  // 2. Spawn Writer thread W2 (1ms timeout)
+  std::thread writer_thread([&]() {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 1'000'000;  // 1ms timeout
+    if (ts.tv_nsec >= 1'000'000'000) {
+      ts.tv_nsec -= 1'000'000'000;
+      ts.tv_sec += 1;
+    }
+    writer_ready.store(true);
+    int res = pthread_rwlock_timedwrlock(&rwlock, &ts);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  // Wait for W2 to be spawned
+  while (!writer_ready.load()) {
+    usleep(1);
+  }
+
+  // 3. SWEEP TIMING
+  usleep(main_sleep_us);
+
+  // 4. Trigger the race
+  int res = pthread_rwlock_unlock(&rwlock);
+  EXPECT_EQ(0, res);
+
+  // Clean up
+  writer_thread.join();
+
+  pthread_rwlockattr_destroy(&rwattr);
+  pthread_rwlock_destroy(&rwlock);
+
+  return true;
+}
+
+TEST(pthread, pthread_deadlock_sweep_zero_pending_readers) {
+  std::cout << "Starting zero pending readers sweep..." << std::endl;
+  for (int iteration = 0; iteration < 1500; ++iteration) {
+    int sweep_delay = 500 + (iteration % 1000);
+    alarm(2);
+    bool success = run_race_iteration_zero_readers(sweep_delay);
+    alarm(0);
+    ASSERT_TRUE(success) << "Failed on iteration " << iteration << " with delay " << sweep_delay
+                         << "us";
+    if (iteration % 500 == 0) {
+      std::cout << "Completed " << iteration << " iterations..." << std::endl;
+    }
+  }
+  std::cout << "Zero pending readers sweep completed." << std::endl;
+}
+
+// Multiple Pending Writers
+bool run_race_iteration_multiple_writers(int main_sleep_us) {
+  pthread_rwlock_t rwlock = PTHREAD_RWLOCK_INITIALIZER;
+  pthread_rwlockattr_t rwattr;
+
+  pthread_rwlockattr_init(&rwattr);
+  pthread_rwlockattr_setkind_np(&rwattr, PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP);
+  pthread_rwlock_init(&rwlock, &rwattr);
+
+  std::atomic<bool> reader_ready(false);
+  std::atomic<bool> writer1_ready(false);
+  std::atomic<bool> writer2_ready(false);
+
+  // 1. Thread A acquires write lock
+  if (pthread_rwlock_trywrlock(&rwlock) != 0) {
+    return false;
+  }
+
+  // 2. Spawn Reader thread R1
+  std::thread reader_thread([&]() {
+    reader_ready.store(true);
+    int res = pthread_rwlock_rdlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!reader_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);  // Give R1 time to block in kernel
+
+  // 3. Spawn Writer thread W3 (blocked, no timeout)
+  std::thread writer3_thread([&]() {
+    writer2_ready.store(true);
+    int res = pthread_rwlock_wrlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer2_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);  // Give W3 time to block in kernel
+
+  // 4. Spawn Writer thread W2 (1ms timeout)
+  std::thread writer_thread([&]() {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 1'000'000;
+    if (ts.tv_nsec >= 1'000'000'000) {
+      ts.tv_nsec -= 1'000'000'000;
+      ts.tv_sec += 1;
+    }
+    writer1_ready.store(true);
+    int res = pthread_rwlock_timedwrlock(&rwlock, &ts);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer1_ready.load()) {
+    usleep(1);
+  }
+
+  // 5. SWEEP TIMING
+  usleep(main_sleep_us);
+
+  // 6. Trigger the race
+  int res = pthread_rwlock_unlock(&rwlock);
+  EXPECT_EQ(0, res);
+
+  // Clean up
+  writer_thread.join();
+  writer3_thread.join();
+  reader_thread.join();
+
+  pthread_rwlockattr_destroy(&rwattr);
+  pthread_rwlock_destroy(&rwlock);
+
+  return true;
+}
+
+TEST(pthread, pthread_deadlock_sweep_multiple_writers) {
+  std::cout << "Starting multiple pending writers sweep..." << std::endl;
+  for (int iteration = 0; iteration < 1500; ++iteration) {
+    int sweep_delay = 500 + (iteration % 1000);
+    alarm(2);
+    bool success = run_race_iteration_multiple_writers(sweep_delay);
+    alarm(0);
+    ASSERT_TRUE(success) << "Failed on iteration " << iteration << " with delay " << sweep_delay
+                         << "us";
+    if (iteration % 500 == 0) {
+      std::cout << "Completed " << iteration << " iterations..." << std::endl;
+    }
+  }
+  std::cout << "Multiple pending writers sweep completed." << std::endl;
+}
+
+// Multiple Pending Writers with Preference
+bool run_race_iteration_multiple_writers_pref(int main_sleep_us, int lock_kind) {
+  pthread_rwlock_t rwlock = PTHREAD_RWLOCK_INITIALIZER;
+  pthread_rwlockattr_t rwattr;
+
+  pthread_rwlockattr_init(&rwattr);
+  pthread_rwlockattr_setkind_np(&rwattr, lock_kind);
+  pthread_rwlock_init(&rwlock, &rwattr);
+
+  std::atomic<bool> reader_ready(false);
+  std::atomic<bool> writer1_ready(false);
+  std::atomic<bool> writer2_ready(false);
+
+  // 1. Thread A acquires write lock
+  if (pthread_rwlock_trywrlock(&rwlock) != 0) {
+    return false;
+  }
+
+  // 2. Spawn Reader thread R1
+  std::thread reader_thread([&]() {
+    reader_ready.store(true);
+    int res = pthread_rwlock_rdlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!reader_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);  // Give R1 time to block in kernel
+
+  // 3. Spawn Writer thread W3 (blocked, no timeout)
+  std::thread writer3_thread([&]() {
+    writer2_ready.store(true);
+    int res = pthread_rwlock_wrlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer2_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);  // Give W3 time to block in kernel
+
+  // 4. Spawn Writer thread W2 (1ms timeout)
+  std::thread writer_thread([&]() {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 1'000'000;
+    if (ts.tv_nsec >= 1'000'000'000) {
+      ts.tv_nsec -= 1'000'000'000;
+      ts.tv_sec += 1;
+    }
+    writer1_ready.store(true);
+    int res = pthread_rwlock_timedwrlock(&rwlock, &ts);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer1_ready.load()) {
+    usleep(1);
+  }
+
+  // 5. SWEEP TIMING
+  usleep(main_sleep_us);
+
+  // 6. Trigger the race
+  int res = pthread_rwlock_unlock(&rwlock);
+  EXPECT_EQ(0, res);
+
+  // Clean up
+  writer_thread.join();
+  writer3_thread.join();
+  reader_thread.join();
+
+  pthread_rwlockattr_destroy(&rwattr);
+  pthread_rwlock_destroy(&rwlock);
+
+  return true;
+}
+
+TEST(pthread, pthread_deadlock_sweep_multiple_writers_prefer_reader) {
+  std::cout << "Starting multiple pending writers sweep (prefer reader)..." << std::endl;
+  for (int iteration = 0; iteration < 1500; ++iteration) {
+    int sweep_delay = 500 + (iteration % 1000);
+    alarm(2);
+    bool success =
+        run_race_iteration_multiple_writers_pref(sweep_delay, PTHREAD_RWLOCK_PREFER_READER_NP);
+    alarm(0);
+    ASSERT_TRUE(success) << "Failed on iteration " << iteration << " with delay " << sweep_delay
+                         << "us";
+    if (iteration % 500 == 0) {
+      std::cout << "Completed " << iteration << " iterations..." << std::endl;
+    }
+  }
+  std::cout << "Multiple pending writers sweep (prefer reader) completed." << std::endl;
+}
+
+// Test Lock Preferences
+class PthreadDeadlockSweepParamTest : public testing::TestWithParam<int> {
+ protected:
+  bool run_race_iteration_param(int main_sleep_us, int lock_kind) {
+    pthread_rwlock_t rwlock = PTHREAD_RWLOCK_INITIALIZER;
+    pthread_rwlockattr_t rwattr;
+
+    pthread_rwlockattr_init(&rwattr);
+    pthread_rwlockattr_setkind_np(&rwattr, lock_kind);
+    pthread_rwlock_init(&rwlock, &rwattr);
+
+    std::atomic<bool> reader_ready(false);
+    std::atomic<bool> writer_ready(false);
+
+    if (pthread_rwlock_trywrlock(&rwlock) != 0) {
+      return false;
+    }
+
+    std::thread reader_thread([&]() {
+      reader_ready.store(true);
+      int res = pthread_rwlock_rdlock(&rwlock);
+      if (res == 0) {
+        res = pthread_rwlock_unlock(&rwlock);
+        EXPECT_EQ(0, res);
+      }
+    });
+
+    while (!reader_ready.load()) {
+      usleep(1);
+    }
+    usleep(1000);
+
+    std::thread writer_thread([&]() {
+      timespec ts{};
+      clock_gettime(CLOCK_REALTIME, &ts);
+      ts.tv_nsec += 1'000'000;
+      if (ts.tv_nsec >= 1'000'000'000) {
+        ts.tv_nsec -= 1'000'000'000;
+        ts.tv_sec += 1;
+      }
+      writer_ready.store(true);
+      int res = pthread_rwlock_timedwrlock(&rwlock, &ts);
+      if (res == 0) {
+        res = pthread_rwlock_unlock(&rwlock);
+        EXPECT_EQ(0, res);
+      }
+    });
+
+    while (!writer_ready.load()) {
+      usleep(1);
+    }
+
+    usleep(main_sleep_us);
+
+    int res = pthread_rwlock_unlock(&rwlock);
+    EXPECT_EQ(0, res);
+
+    writer_thread.join();
+    reader_thread.join();
+
+    pthread_rwlockattr_destroy(&rwattr);
+    pthread_rwlock_destroy(&rwlock);
+
+    return true;
+  }
+};
+
+TEST_P(PthreadDeadlockSweepParamTest, SweepWithPreference) {
+  int lock_kind = GetParam();
+  std::cout << "Starting sweep for lock kind: " << lock_kind << std::endl;
+
+  for (int iteration = 0; iteration < 1500; ++iteration) {
+    int sweep_delay = 500 + (iteration % 1000);
+    alarm(2);
+    bool success = run_race_iteration_param(sweep_delay, lock_kind);
+    alarm(0);
+    ASSERT_TRUE(success) << "Failed on iteration " << iteration << " with delay " << sweep_delay
+                         << "us";
+    if (iteration % 500 == 0) {
+      std::cout << "Completed " << iteration << " iterations..." << std::endl;
+    }
+  }
+  std::cout << "Sweep with preference completed." << std::endl;
+}
+
+INSTANTIATE_TEST_SUITE_P(AllPreferences, PthreadDeadlockSweepParamTest,
+                         testing::Values(PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP,
+                                         PTHREAD_RWLOCK_PREFER_READER_NP));
+
+// Multiple Pending Readers and Writers with Preference
+bool run_race_iteration_multiple_readers_and_writers(int main_sleep_us, int lock_kind) {
+  pthread_rwlock_t rwlock = PTHREAD_RWLOCK_INITIALIZER;
+  pthread_rwlockattr_t rwattr;
+
+  pthread_rwlockattr_init(&rwattr);
+  pthread_rwlockattr_setkind_np(&rwattr, lock_kind);
+  pthread_rwlock_init(&rwlock, &rwattr);
+
+  std::atomic<bool> reader1_ready(false);
+  std::atomic<bool> reader2_ready(false);
+  std::atomic<bool> writer1_ready(false);
+  std::atomic<bool> writer2_ready(false);
+
+  // 1. Thread A acquires write lock
+  if (pthread_rwlock_trywrlock(&rwlock) != 0) {
+    return false;
+  }
+
+  // 2. Spawn Reader thread R1
+  std::thread reader1_thread([&]() {
+    reader1_ready.store(true);
+    int res = pthread_rwlock_rdlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!reader1_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);
+
+  // 3. Spawn Reader thread R2
+  std::thread reader2_thread([&]() {
+    reader2_ready.store(true);
+    int res = pthread_rwlock_rdlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!reader2_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);
+
+  // 4. Spawn Writer thread W3 (blocked, no timeout)
+  std::thread writer3_thread([&]() {
+    writer2_ready.store(true);
+    int res = pthread_rwlock_wrlock(&rwlock);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer2_ready.load()) {
+    usleep(1);
+  }
+  usleep(1000);
+
+  // 5. Spawn Writer thread W2 (1ms timeout)
+  std::thread writer_thread([&]() {
+    timespec ts{};
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 1'000'000;
+    if (ts.tv_nsec >= 1'000'000'000) {
+      ts.tv_nsec -= 1'000'000'000;
+      ts.tv_sec += 1;
+    }
+    writer1_ready.store(true);
+    int res = pthread_rwlock_timedwrlock(&rwlock, &ts);
+    if (res == 0) {
+      res = pthread_rwlock_unlock(&rwlock);
+      EXPECT_EQ(0, res);
+    }
+  });
+
+  while (!writer1_ready.load()) {
+    usleep(1);
+  }
+
+  // 6. SWEEP TIMING
+  usleep(main_sleep_us);
+
+  // 7. Trigger the race
+  int res = pthread_rwlock_unlock(&rwlock);
+  EXPECT_EQ(0, res);
+
+  // Clean up
+  writer_thread.join();
+  writer3_thread.join();
+  reader2_thread.join();
+  reader1_thread.join();
+
+  pthread_rwlockattr_destroy(&rwattr);
+  pthread_rwlock_destroy(&rwlock);
+
+  return true;
+}
+
+class PthreadDeadlockSweepMultipleParamTest : public testing::TestWithParam<int> {};
+
+TEST_P(PthreadDeadlockSweepMultipleParamTest, SweepWithMultipleReadersAndWriters) {
+  int lock_kind = GetParam();
+  std::cout << "Starting multiple readers and writers sweep for lock kind: " << lock_kind
+            << std::endl;
+
+  for (int iteration = 0; iteration < 1500; ++iteration) {
+    int sweep_delay = 500 + (iteration % 1000);
+    alarm(2);
+    bool success = run_race_iteration_multiple_readers_and_writers(sweep_delay, lock_kind);
+    alarm(0);
+    ASSERT_TRUE(success) << "Failed on iteration " << iteration << " with delay " << sweep_delay
+                         << "us";
+    if (iteration % 500 == 0) {
+      std::cout << "Completed " << iteration << " iterations..." << std::endl;
+    }
+  }
+  std::cout << "Multiple readers and writers sweep completed." << std::endl;
+}
+
+INSTANTIATE_TEST_SUITE_P(AllPreferencesMultiple, PthreadDeadlockSweepMultipleParamTest,
+                         testing::Values(PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP,
+                                         PTHREAD_RWLOCK_PREFER_READER_NP));

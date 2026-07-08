@@ -112,8 +112,12 @@ static void apply_gnu_relro() {
     ElfW(Addr) seg_page_start = page_start(phdr->p_vaddr);
     ElfW(Addr) seg_page_end = page_end(phdr->p_vaddr + phdr->p_memsz);
 
-    // Check return value here? What do we do if we fail?
-    mprotect(reinterpret_cast<void*>(seg_page_start), seg_page_end - seg_page_start, PROT_READ);
+    void* relro = reinterpret_cast<void*>(seg_page_start);
+    size_t relro_size = seg_page_end - seg_page_start;
+    if (mprotect(relro, relro_size, PROT_READ) == -1) {
+      async_safe_fatal("can't protect RELRO: mprotect(%p, %zu, PROT_READ) failed: %m",
+                       relro, relro_size);
+    }
   }
 }
 

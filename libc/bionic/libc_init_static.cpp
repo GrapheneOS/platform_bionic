@@ -118,6 +118,12 @@ static void apply_gnu_relro() {
       async_safe_fatal("can't protect RELRO: mprotect(%p, %zu, PROT_READ) failed: %m",
                        relro, relro_size);
     }
+#if defined(__LP64__)
+    if (mseal(relro, relro_size, 0) == -1 && errno != ENOSYS) {
+      async_safe_fatal("can't seal RELRO: mseal(%p, %zu, 0) failed: %m",
+                       relro, relro_size);
+    }
+#endif
   }
 }
 

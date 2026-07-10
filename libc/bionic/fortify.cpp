@@ -238,38 +238,35 @@ extern "C" char* __stpcpy_chk(char* dst, const char* src, size_t dst_len) {
 }
 
 // Runtime implementation of __builtin____stpncpy_chk (used directly by compiler, not in headers).
-extern "C" char* __stpncpy_chk(char* dst, const char* src, size_t len, size_t dst_len) {
-  __check_buffer_access("stpncpy", "write into", len, dst_len);
-  return stpncpy(dst, src, len);
+extern "C" char* __stpncpy_chk(char* dst, const char* src, size_t n, size_t dst_len) {
+  __check_buffer_access("stpncpy", "write into", n, dst_len);
+  return stpncpy(dst, src, n);
 }
 
-// This is a variant of __stpncpy_chk, but it also checks to make
-// sure we don't read beyond the end of "src". The code for this is
-// based on the original version of stpncpy, but modified to check
-// how much we read from "src" during the copy operation.
-char* __stpncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_t src_len) {
-  __check_buffer_access("stpncpy", "write into", n, dst_len);
-  if (n != 0) {
-    char* d = dst;
-    const char* s = src;
-
-    do {
-      size_t s_copy_len = static_cast<size_t>(s - src);
-      if (__predict_false(s_copy_len >= src_len)) {
-        __fortify_fatal("stpncpy: detected read past end of %zu-byte buffer", src_len);
-      }
-
-      if ((*d++ = *s++) == 0) {
-        // NUL pad the remaining n-1 bytes.
-        while (--n != 0) {
-          *d++ = 0;
-        }
-        break;
-      }
-    } while (--n != 0);
+static __attribute__((__flatten__))
+char* __stpncpy_chk2_impl(char* dst, const char* src, size_t n,
+                          size_t dst_len, size_t src_len, const char* caller) {
+  __check_buffer_access(caller, "write into", n, dst_len);
+  size_t original_src_len = src_len;
+  while (n > 0) {
+    if (__predict_false(src_len == 0)) {
+      __fortify_fatal("%s: detected read past end of %zu-byte buffer", caller, original_src_len);
+    }
+    if ((*dst = *src) == '\0') {
+      break;
+    }
+    ++src;
+    --src_len;
+    ++dst;
+    --n;
   }
-
+  memset(dst, 0, n);
   return dst;
+}
+
+// This is a variant of __stpncpy_chk that also checks we don't read beyond the end of "src".
+char* __stpncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_t src_len) {
+  return __stpncpy_chk2_impl(dst, src, n, dst_len, src_len, "stpncpy");
 }
 
 // strcat is performance-critical enough that we have assembler __strcat_chk implementations.
@@ -352,37 +349,14 @@ extern "C" char* __strncat_chk(char* dst, const char* src, size_t len, size_t ds
 }
 
 // Runtime implementation of __builtin____strncpy_chk (used directly by compiler, not in headers).
-extern "C" char* __strncpy_chk(char* dst, const char* src, size_t len, size_t dst_len) {
-  __check_buffer_access("strncpy", "write into", len, dst_len);
-  return strncpy(dst, src, len);
+extern "C" char* __strncpy_chk(char* dst, const char* src, size_t n, size_t dst_len) {
+  __check_buffer_access("strncpy", "write into", n, dst_len);
+  return strncpy(dst, src, n);
 }
 
-// This is a variant of __strncpy_chk, but it also checks to make
-// sure we don't read beyond the end of "src". The code for this is
-// based on the original version of strncpy, but modified to check
-// how much we read from "src" during the copy operation.
+// This is a variant of __strncpy_chk that also checks we don't read beyond the end of "src".
 char* __strncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_t src_len) {
-  __check_buffer_access("strncpy", "write into", n, dst_len);
-  if (n != 0) {
-    char* d = dst;
-    const char* s = src;
-
-    do {
-      size_t s_copy_len = static_cast<size_t>(s - src);
-      if (__predict_false(s_copy_len >= src_len)) {
-        __fortify_fatal("strncpy: detected read past end of %zu-byte buffer", src_len);
-      }
-
-      if ((*d++ = *s++) == 0) {
-        // NUL pad the remaining n-1 bytes.
-        while (--n != 0) {
-          *d++ = 0;
-        }
-        break;
-      }
-    } while (--n != 0);
-  }
-
+  __stpncpy_chk2_impl(dst, src, n, dst_len, src_len, "strncpy");
   return dst;
 }
 

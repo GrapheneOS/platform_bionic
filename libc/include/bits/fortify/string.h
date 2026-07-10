@@ -175,8 +175,11 @@ char* _Nonnull stpncpy(char* _Nonnull const dst __pass_object_size, const char* 
     size_t bos_dst = __bos(dst);
     size_t bos_src = __bos(src);
 
-    /* Ignore dst size checks; they're handled in strncpy_chk */
-    if (bos_src == __BIONIC_FORTIFY_UNKNOWN_SIZE) {
+    /*
+     * Ignore dst size checks; they're handled in stpncpy_chk.
+     * __stpncpy_chk2() is broken pre-38, returning dst.
+     */
+    if (__ANDROID_API__ < 38 || bos_src == __BIONIC_FORTIFY_UNKNOWN_SIZE) {
         return __builtin___stpncpy_chk(dst, src, n, bos_dst);
     }
 

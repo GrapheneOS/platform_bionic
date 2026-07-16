@@ -2962,8 +2962,6 @@ cc_genrule {
     ],
     cmd: "BIONIC_LIBC_DIR=$$(dirname $(location NOTICE)) && " +
         "$(location soong_zip) -o $(genDir)/sysroot.zip -symlinks=false" +
-        // NOTICE
-        " -j -f $(location NOTICE) " +
         // headers
         " -P include " +
         "  -C $${BIONIC_LIBC_DIR}/kernel/uapi " +
@@ -2980,9 +2978,14 @@ cc_genrule {
         "$(location zip2zip) -i $(genDir)/sysroot.zip -o $(genDir)/sysroot-renamed.zip " +
         " -x **/BUILD " +
         " include/**/*:include/ " +
-        " NOTICE:NOTICE.bionic " +
         " && " +
         "$(location merge_zips) $(out) $(location :libc_musl_sysroot_bionic_arch_headers) $(genDir)/sysroot-renamed.zip",
+}
+
+filegroup {
+    name: "libc_musl_sysroot_bionic_notice",
+    visibility: ["//external/musl"],
+    srcs: ["NOTICE"],
 }
 
 // The architecture-specific bits have to be handled separately because the label varies based

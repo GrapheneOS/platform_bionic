@@ -168,6 +168,16 @@ int execle(const char* _Nonnull __path, const char* _Nullable __arg0, ... /*,  c
 int fexecve(int __fd, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp) __INTRODUCED_IN(28);
 #endif
 
+#if __BIONIC_AVAILABILITY_GUARD(38)
+/**
+ * [execveat(2)](https://man7.org/linux/man-pages/man2/execveat.2.html) executes
+ * the program referred to by the combination of __dir_fd and __path.
+ *
+ * Does not return on success and returns -1 and sets errno on failure.
+ */
+int execveat(int __dir_fd, const char* _Nonnull __path, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp, int __flags) __INTRODUCED_IN(38);
+#endif
+
 int nice(int __incr);
 
 /**

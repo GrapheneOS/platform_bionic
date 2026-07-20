@@ -1744,6 +1744,52 @@ TEST(UNISTD_TEST, fexecve_args) {
   close(printenv_fd);
 }
 
+TEST(UNISTD_TEST, execveat_failure) {
+#if defined(__GLIBC__)
+  GTEST_SKIP() << "needs glibc 2.35";
+#else
+  ExecTestHelper eth;
+  int fd = open("/", O_RDONLY);
+  ASSERT_NE(-1, fd);
+  ASSERT_ERRNO_FAILURE(EACCES, -1, execveat(fd, "", eth.GetArgs(), eth.GetEnv(), AT_EMPTY_PATH));
+  close(fd);
+#endif
+}
+
+TEST(UNISTD_TEST, execveat_bad_fd) {
+#if defined(__GLIBC__)
+  GTEST_SKIP() << "needs glibc 2.35";
+#else
+  ExecTestHelper eth;
+  ASSERT_ERRNO_FAILURE(EBADF, -1, execveat(-1, "", eth.GetArgs(), eth.GetEnv(), AT_EMPTY_PATH));
+#endif
+}
+
+TEST(UNISTD_TEST, execveat_args) {
+#if defined(__GLIBC__)
+  GTEST_SKIP() << "needs glibc 2.35";
+#else
+  // Test basic argument passing and an absolute path.
+  ExecTestHelper eth;
+  eth.SetArgs({"echo", "hello", "world", nullptr});
+  eth.Run([&]() { execveat(AT_FDCWD, BIN_DIR "echo", eth.GetArgs(), eth.GetEnv(), 0); }, 0,
+          "hello world\n");
+
+  // Test environment variables too, and a relative path.
+  int printenv_fd = open(BIN_DIR "printenv", O_RDONLY | O_CLOEXEC);
+  ASSERT_NE(-1, printenv_fd);
+  eth.SetArgs({"printenv", nullptr});
+  eth.SetEnv({"A=B", nullptr});
+
+  std::string expected_output("A=B\n");
+  append_llvm_cov_env_var(expected_output);
+
+  eth.Run([&]() { execveat(printenv_fd, "", eth.GetArgs(), eth.GetEnv(), AT_EMPTY_PATH); }, 0,
+          expected_output.c_str());
+  close(printenv_fd);
+#endif
+}
+
 TEST(UNISTD_TEST, getlogin_r) {
   char buf[LOGIN_NAME_MAX] = {};
   EXPECT_EQ(ERANGE, getlogin_r(buf, 0));

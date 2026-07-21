@@ -1221,9 +1221,8 @@ cc_library_static {
                 "arch-x86_64/bionic/setjmp.S",
                 "arch-x86_64/bionic/syscall.S",
                 "arch-x86_64/bionic/vfork.S",
-
-                "arch-x86_64/string/avx2-memmove-kbl.S",
-                "arch-x86_64/string/avx2-memset-kbl.S",
+                "arch-x86_64/string/avx2-memmove-generic.S",
+                "arch-x86_64/string/avx2-memset-generic.S",
                 "arch-x86_64/string/memccpy.S",
                 "arch-x86_64/string/sse2-memmove-slm.S",
                 "arch-x86_64/string/sse2-memset-slm.S",

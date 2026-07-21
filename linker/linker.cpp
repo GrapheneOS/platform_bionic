@@ -750,10 +750,7 @@ static const ElfW(Sym)* dlsym_linear_lookup(android_namespace_t* ns,
   const ElfW(Sym)* s = nullptr;
   for (auto it = start, end = soinfo_list.end(); it != end; ++it) {
     soinfo* si = *it;
-    // Do not skip RTLD_LOCAL libraries in dlsym(RTLD_DEFAULT, ...)
-    // if the library is opened by an application with target sdk version < 23.
-    // See http://b/21565766
-    if ((si->get_rtld_flags() & RTLD_GLOBAL) == 0 && si->get_target_sdk_version() >= 23) {
+    if ((si->get_rtld_flags() & RTLD_GLOBAL) == 0) {
       continue;
     }
 

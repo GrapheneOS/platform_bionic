@@ -26,6 +26,7 @@
  * SUCH DAMAGE.
  */
 
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -168,6 +169,10 @@ void crash() {
 }
 
 int main(int argc, char** argv) {
+  // Disable tombstone generation since we expect this to crash.
+  struct sigaction64 action = {.sa_handler = SIG_DFL};
+  sigaction64(SIGSEGV, &action, nullptr);
+
   bool check_pointers_are_tagged = false;
   // For an MTE-capable device, provide argv[1] == '1' to enable the assertions
   // that pointers should be tagged.

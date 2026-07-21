@@ -2438,7 +2438,7 @@ TEST(STRING_TEST, __stpncpy_chk2_return_value) {
 #endif
 
 #if !defined(NOFORTIFY)
-TEST(STRING_TEST, __stpncpy_chk2_bounds) {
+TEST_F(STRING_DEATH_TEST, __stpncpy_chk2_bounds) {
 #if defined(__BIONIC__) && !defined(NOFORTIFY)
   char src[32];
   char dst[32];

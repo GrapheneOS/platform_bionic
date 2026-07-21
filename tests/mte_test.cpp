@@ -21,6 +21,7 @@
 #include <gtest/gtest.h>
 
 #include <android-base/macros.h>
+#include <android-base/silent_death_test.h>
 #include <bionic/mte.h>
 #include "utils.h"
 
@@ -49,7 +50,9 @@ static void test_tag_mismatch() {
 #endif
 }
 
-TEST(mte_test, ScopedDisableMTE) {
+using mte_test = SilentDeathTest;
+
+TEST_F(mte_test, ScopedDisableMTE) {
   // With native_bridge, native and emulated parts exchange data, including pointers.
   // This implies tagging on native and emulated architectures should match, which is
   // not the case at the moment.

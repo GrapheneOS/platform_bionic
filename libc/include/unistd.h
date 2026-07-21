@@ -158,7 +158,14 @@ pid_t  setsid(void);
 int execv(const char* _Nonnull __path, char* _Nullable const* _Nullable __argv);
 int execvp(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv);
 int execvpe(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp);
-int execve(const char* _Nonnull __file, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp);
+
+/**
+ * [execve(2)](https://man7.org/linux/man-pages/man2/execve.2.html) executes
+ * the program referred to by the __path.
+ *
+ * Does not return on success and returns -1 and sets `errno` on failure.
+ */
+int execve(const char* _Nonnull __path, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp);
 int execl(const char* _Nonnull __path, const char* _Nullable __arg0, ...) __attribute__((__sentinel__));
 int execlp(const char* _Nonnull __file, const char* _Nullable __arg0, ...) __attribute__((__sentinel__));
 int execle(const char* _Nonnull __path, const char* _Nullable __arg0, ... /*,  char* const* __envp */)
@@ -173,7 +180,7 @@ int fexecve(int __fd, char* _Nullable const* _Nullable __argv, char* _Nullable c
  * [execveat(2)](https://man7.org/linux/man-pages/man2/execveat.2.html) executes
  * the program referred to by the combination of __dir_fd and __path.
  *
- * Does not return on success and returns -1 and sets errno on failure.
+ * Does not return on success and returns -1 and sets `errno` on failure.
  */
 int execveat(int __dir_fd, const char* _Nonnull __path, char* _Nullable const* _Nullable __argv, char* _Nullable const* _Nullable __envp, int __flags) __INTRODUCED_IN(38);
 #endif

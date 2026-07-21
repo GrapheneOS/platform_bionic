@@ -72,7 +72,6 @@ kill(pid_t, int) all
 tgkill(pid_t tgid, pid_t tid, int sig) all
 
 __brk:brk(void*) all
-__execve:execve(const char*, char* const*, char* const*)  all
 __execveat:execveat(int, const char*, char* const*, char* const*, int)  all
 __ptrace:ptrace(int request, int pid, void* addr, void* data) all
 

@@ -390,3 +390,6 @@ getrandom(void*, size_t, unsigned) all
 __pidfd_open:pidfd_open(pid_t, unsigned int) all
 __pidfd_getfd:pidfd_getfd(int, int, unsigned int) all
 pidfd_send_signal(int, int, siginfo_t*, unsigned int) all
+
+# <sys/membarrier.h>
+membarrier(int, unsigned int, int) all

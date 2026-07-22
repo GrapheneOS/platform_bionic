@@ -67,7 +67,6 @@ io_submit(aio_context_t, long,  iocb**) all
 io_getevents(aio_context_t, long, long, io_event*, timespec*) all
 io_cancel(aio_context_t, iocb*, io_event*) all
 # Since Linux 4.3, not in glibc. Probed for and conditionally used by ART.
-membarrier(int, int) all
 userfaultfd(int) all
 # Since Linux 5.1, not in glibc. Not used by bionic, and not likely ever
 # to be (because the last thing anyone needs is a new 32-bit ABI in the

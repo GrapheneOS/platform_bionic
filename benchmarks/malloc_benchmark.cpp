@@ -187,3 +187,19 @@ BM_MALLOC_THREADS_THROUGHPUT(8192, 4);
 BM_MALLOC_THREADS_THROUGHPUT(8192, 8);
 
 #endif
+
+static void BM_realloc_grow(benchmark::State& state) {
+  char* grower = nullptr;
+  size_t size = 0;
+  size_t size_increment = 512;
+  for (auto _ : state) {
+    for (size_t i = 0; i < 1000; ++i) {
+      size_t new_size = size + size_increment;
+      grower = reinterpret_cast<char*>(realloc(grower, new_size));
+      memset(&grower[size], 'c', size_increment);
+      size = new_size;
+      benchmark::DoNotOptimize(grower);
+    }
+  }
+}
+BIONIC_BENCHMARK(BM_realloc_grow);

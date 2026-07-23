@@ -20,6 +20,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <map>
 #include <string>
 #include <thread>
 
@@ -81,6 +82,16 @@ static void foreach_test_callback(const prop_info *pi, void* cookie) {
 
     ASSERT_TRUE(pi != nullptr);
     (*count)++;
+}
+
+static void foreach_appcompat_test_callback(const prop_info* pi, void* cookie) {
+  __system_property_read_callback(
+      pi,
+      [](void* cookie, const char* name, const char* value, uint32_t /*serial*/) {
+        auto* props_map = static_cast<std::map<std::string, std::string>*>(cookie);
+        (*props_map)[name] = value;
+      },
+      cookie);
 }
 
 static void hierarchical_test_callback(const prop_info *pi, void *cookie) {
@@ -176,14 +187,17 @@ TEST(properties, __system_property_add_appcompat) {
 
   system_properties.EnableOverrides();
 
+  // returns overridden value
   ASSERT_EQ(6, system_properties.Get(name, propvalue));
   ASSERT_STREQ(propvalue, "value2");
 
   ASSERT_EQ(6, system_properties.Get(override_name, propvalue));
   ASSERT_STREQ(propvalue, "value2");
 
-  ASSERT_EQ(6, system_properties.Get(name_not_written, propvalue));
-  ASSERT_STREQ(propvalue, "value3");
+  // ro.property_other does not exist. Therefore Get on ro.property_other does NOT return value of
+  // ro.appcompat_override.property_other
+  ASSERT_EQ(0, system_properties.Get(name_not_written, propvalue));
+  ASSERT_STREQ(propvalue, "");
 
   ASSERT_EQ(6, system_properties.Get(override_with_no_real, propvalue));
   ASSERT_STREQ(propvalue, "value3");
@@ -222,6 +236,17 @@ TEST(properties, __system_property_getprop_appcompat) {
   eth.Run([&]() { execv("/system/bin/getprop", eth.GetArgs()); }, 0, "^override1\n$");
   eth.SetArgs({"getprop", prop2.c_str(), nullptr});
   eth.Run([&]() { execv("/system/bin/getprop", eth.GetArgs()); }, 0, "^override2\n$");
+
+  // getprop without args to simulate 'getprop | grep <prop-name>' check
+  eth.SetArgs({"getprop", nullptr});
+  std::string expected_grep_output1 = R"(\[)" + prop1 + R"(\]: \[override1\])";
+  eth.Run([&]() { execv("/system/bin/getprop", eth.GetArgs()); }, 0, expected_grep_output1.c_str());
+  std::string expected_grep_output2 = R"(\[)" + prop2 + R"(\]: \[override2\])";
+  eth.Run([&]() { execv("/system/bin/getprop", eth.GetArgs()); }, 0, expected_grep_output2.c_str());
+  eth.Run([&]() { execv("/system/bin/getprop", eth.GetArgs()); }, 0, nullptr);
+  EXPECT_EQ(std::string::npos, eth.GetOutput().find(override_prop1));
+  EXPECT_EQ(std::string::npos, eth.GetOutput().find(override_prop2));
+
 #else   // __BIONIC__
   GTEST_SKIP() << "bionic-only test";
 #endif  // __BIONIC__
@@ -323,6 +348,83 @@ TEST(properties, __system_property_foreach) {
 #else // __BIONIC__
     GTEST_SKIP() << "bionic-only test";
 #endif // __BIONIC__
+}
+
+TEST(properties, __system_property_foreach_appcompat) {
+#if defined(__BIONIC__)
+  if (getuid() != 0) GTEST_SKIP() << "test requires root to add appcompat props";
+  SystemPropertiesTest system_properties;
+  ASSERT_TRUE(system_properties.valid());
+
+  std::string unique_suffix = android::base::StringPrintf(".%d.%" PRId64 "", getpid(), NanoTime());
+  std::string prop1 = "ro.property" + unique_suffix;
+  std::string override_prop1 = "ro.appcompat_override." + prop1;
+  ASSERT_EQ(0, system_properties.Add(prop1.c_str(), prop1.length(), "value1", 6));
+  ASSERT_EQ(0,
+            system_properties.Add(override_prop1.c_str(), override_prop1.length(), "override1", 9));
+
+  system_properties.EnableOverrides();
+
+  std::map<std::string, std::string> props;
+  ASSERT_EQ(0, system_properties.Foreach(foreach_appcompat_test_callback, &props));
+  EXPECT_EQ(1U, props.size());
+#else   // __BIONIC__
+  GTEST_SKIP() << "bionic-only test";
+#endif  // __BIONIC__
+}
+
+TEST(properties, __system_property_find_and_read_appcompat) {
+#if defined(__BIONIC__)
+  if (getuid() != 0) GTEST_SKIP() << "test requires root to add appcompat props";
+  SystemPropertiesTest system_properties;
+  ASSERT_TRUE(system_properties.valid());
+
+  std::string unique_suffix = android::base::StringPrintf(".%d.%" PRId64 "", getpid(), NanoTime());
+  std::string prop = "ro.property" + unique_suffix;
+  std::string override_prop = "ro.appcompat_override." + prop;
+
+  ASSERT_EQ(0, system_properties.Add(prop.c_str(), prop.length(), "value1", 6));
+  ASSERT_EQ(0,
+            system_properties.Add(override_prop.c_str(), override_prop.length(), "override1", 9));
+
+  system_properties.EnableOverrides();
+
+  // Find should return the override prop_info
+  const prop_info* pi = system_properties.Find(prop.c_str());
+  ASSERT_NE(nullptr, pi);
+
+  // Direct memory access should return overridden value and prefixed name
+  ASSERT_STREQ(pi->value, "override1");
+  ASSERT_STREQ(pi->name, override_prop.c_str());
+
+  // __system_property_read (via system_properties.Read) should strip prefix
+  char read_name[PROP_NAME_MAX];
+  char read_value[PROP_VALUE_MAX];
+  system_properties.Read(pi, read_name, read_value);
+  ASSERT_STREQ(read_name, prop.c_str());
+  ASSERT_STREQ(read_value, "override1");
+
+  // __system_property_read_callback should strip prefix in callback
+  struct CallbackState {
+    std::string expected_name;
+    std::string expected_value;
+    bool called = false;
+  } state = {prop, "override1", false};
+
+  system_properties.ReadCallback(
+      pi,
+      [](void* cookie, const char* name, const char* value, uint32_t) {
+        auto* s = static_cast<CallbackState*>(cookie);
+        EXPECT_STREQ(name, s->expected_name.c_str());
+        EXPECT_STREQ(value, s->expected_value.c_str());
+        s->called = true;
+      },
+      &state);
+  ASSERT_TRUE(state.called);
+
+#else   // __BIONIC__
+  GTEST_SKIP() << "bionic-only test";
+#endif  // __BIONIC__
 }
 
 TEST(properties, __system_property_find_nth) {

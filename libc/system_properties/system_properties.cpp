@@ -165,26 +165,13 @@ uint32_t SystemProperties::AreaSerial() {
   return atomic_load_explicit(pa->serial(), memory_order_acquire);
 }
 
+static bool is_appcompat_override(const char* name) {
+  return strncmp(name, APPCOMPAT_PREFIX, strlen(APPCOMPAT_PREFIX)) == 0;
+}
+
 const prop_info* SystemProperties::Find(const char* name) {
   if (!initialized_) {
     return nullptr;
-  }
-
-  // if appcompat override is enabled, we first try finding APPCOMPAT_PREFIXed system
-  // property
-  if (use_appcompat_override_) {
-    const size_t totalLength = strlen(APPCOMPAT_PREFIX) + strlen(name) + 1;
-    char overrideName[totalLength];
-
-    snprintf(overrideName, totalLength, "%s%s", APPCOMPAT_PREFIX, name);
-
-    prop_area* pa = contexts_->GetPropAreaForName(overrideName);
-    if (pa) {
-      const prop_info* pi = pa->find(overrideName);
-      if (pi) {
-        return pi;
-      }
-    }
   }
 
   prop_area* pa = contexts_->GetPropAreaForName(name);
@@ -193,11 +180,23 @@ const prop_info* SystemProperties::Find(const char* name) {
     return nullptr;
   }
 
-  return pa->find(name);
-}
+  // find the real property
+  const prop_info* real_pi = pa->find(name);
 
-static bool is_appcompat_override(const char* name) {
-  return strncmp(name, APPCOMPAT_PREFIX, strlen(APPCOMPAT_PREFIX)) == 0;
+  // if the real property exists, check if the APPCOMPAT_PREFIXed prop exists and return that
+  if (use_appcompat_override_ && !is_appcompat_override(name) && real_pi != nullptr) {
+    const size_t totalLength = strlen(APPCOMPAT_PREFIX) + strlen(name) + 1;
+    char overrideName[totalLength];
+    snprintf(overrideName, totalLength, APPCOMPAT_PREFIX "%s", name);
+
+    if (prop_area* appcompat_pa = contexts_->GetPropAreaForName(overrideName)) {
+      if (const prop_info* override_pi = appcompat_pa->find(overrideName)) {
+        return override_pi;
+      }
+    }
+  }
+
+  return real_pi;
 }
 
 static bool is_read_only(const char* name) {
@@ -236,24 +235,36 @@ uint32_t SystemProperties::ReadMutablePropertyValue(const prop_info* pi, char* v
 }
 
 int SystemProperties::Read(const prop_info* pi, char* name, char* value) {
-  uint32_t serial = ReadMutablePropertyValue(pi, value);
+  const prop_info* pi_to_read = GetOverridePropInfo(pi);
+
+  uint32_t serial = ReadMutablePropertyValue(pi_to_read, value);
   if (name != nullptr) {
-    size_t namelen = strlcpy(name, pi->name, PROP_NAME_MAX);
+    const char* name_to_report = pi->name;
+    if (is_appcompat_override(name_to_report)) {
+      name_to_report += strlen(APPCOMPAT_PREFIX);
+    }
+    // we use & log name_to_report so that the error logs the real sysprop name and not the
+    // appcompat one
+    size_t namelen = strlcpy(name, name_to_report, PROP_NAME_MAX);
     if (namelen >= PROP_NAME_MAX) {
       async_safe_format_log(ANDROID_LOG_ERROR, "libc",
                             "The property name length for \"%s\" is >= %d;"
                             " please use __system_property_read_callback"
                             " to read this property. (the name is truncated to \"%s\")",
-                            pi->name, PROP_NAME_MAX - 1, name);
+                            name_to_report, PROP_NAME_MAX - 1, name);
     }
   }
-  if (is_read_only(pi->name) && pi->is_long()) {
-    async_safe_format_log(
-        ANDROID_LOG_ERROR, "libc",
-        "The property \"%s\" has a value with length %zu that is too large for"
-        " __system_property_get()/__system_property_read(); use"
-        " __system_property_read_callback() instead.",
-        pi->name, strlen(pi->long_value()));
+  if (is_read_only(pi_to_read->name) && pi_to_read->is_long()) {
+    const char* name_to_report = pi->name;
+    if (is_appcompat_override(name_to_report)) {
+      name_to_report += strlen(APPCOMPAT_PREFIX);
+    }
+    // we log name_to_report so that the error logs the real sysprop name and not the appcompat one
+    async_safe_format_log(ANDROID_LOG_ERROR, "libc",
+                          "The property \"%s\" has a value with length %zu that is too large for"
+                          " __system_property_get()/__system_property_read(); use"
+                          " __system_property_read_callback() instead.",
+                          name_to_report, strlen(pi_to_read->long_value()));
   }
   return SERIAL_VALUE_LEN(serial);
 }
@@ -262,21 +273,52 @@ void SystemProperties::ReadCallback(const prop_info* pi,
                                     void (*callback)(void* cookie, const char* name,
                                                      const char* value, uint32_t serial),
                                     void* cookie) {
+  const prop_info* pi_to_read = GetOverridePropInfo(pi);
+
+  const char* name_to_report = pi->name;
+  if (is_appcompat_override(name_to_report)) {
+    name_to_report += strlen(APPCOMPAT_PREFIX);
+  }
+
   // Read only properties don't need to copy the value to a temporary buffer, since it can never
   // change.  We use relaxed memory order on the serial load for the same reason.
-  if (is_read_only(pi->name)) {
-    uint32_t serial = load_const_atomic(&pi->serial, memory_order_relaxed);
-    if (pi->is_long()) {
-      callback(cookie, pi->name, pi->long_value(), serial);
+  if (is_read_only(pi_to_read->name)) {
+    uint32_t serial = load_const_atomic(&pi_to_read->serial, memory_order_relaxed);
+    if (pi_to_read->is_long()) {
+      // callback with original name and overridden value (if enabled)
+      callback(cookie, name_to_report, pi_to_read->long_value(), serial);
     } else {
-      callback(cookie, pi->name, pi->value, serial);
+      // callback with original name and overridden value (if enabled)
+      callback(cookie, name_to_report, pi_to_read->value, serial);
     }
     return;
   }
 
   char value_buf[PROP_VALUE_MAX];
-  uint32_t serial = ReadMutablePropertyValue(pi, value_buf);
-  callback(cookie, pi->name, value_buf, serial);
+  uint32_t serial = ReadMutablePropertyValue(pi_to_read, value_buf);
+  callback(cookie, name_to_report, value_buf, serial);
+}
+
+// Returns the overridden prop_info if appcompat overrides are enabled and an override exists for
+// the given property. Otherwise, returns the original pi. prop_info struct in ForEach is immutable
+// and is tied to the sysprop name, therefore we do this to change how sysprop names are displayed
+// and not just the values
+const prop_info* SystemProperties::GetOverridePropInfo(const prop_info* pi) {
+  if (!use_appcompat_override_ || is_appcompat_override(pi->name)) {
+    return pi;
+  }
+
+  const size_t totalLength = strlen(APPCOMPAT_PREFIX) + strlen(pi->name) + 1;
+  char overrideName[totalLength];
+  snprintf(overrideName, totalLength, APPCOMPAT_PREFIX "%s", pi->name);
+
+  if (prop_area* pa = contexts_->GetPropAreaForName(overrideName)) {
+    if (const prop_info* override_pi = pa->find(overrideName)) {
+      return override_pi;
+    }
+  }
+
+  return pi;
 }
 
 int SystemProperties::Get(const char* name, char* value) {
@@ -500,7 +542,21 @@ int SystemProperties::Foreach(void (*propfn)(const prop_info* pi, void* cookie),
     return -1;
   }
 
-  contexts_->ForEach(propfn, cookie);
+  struct Wrapper {
+    void (*propfn)(const prop_info*, void*);
+    void* cookie;
+  } wrapper = {propfn, cookie};
 
+  contexts_->ForEach(
+      [](const prop_info* pi, void* cookie) {
+        // avoid appcompat override properties
+        if (is_appcompat_override(pi->name)) {
+          return;
+        }
+
+        auto* wrapper = static_cast<Wrapper*>(cookie);
+        wrapper->propfn(pi, wrapper->cookie);
+      },
+      &wrapper);
   return 0;
 }

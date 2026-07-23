@@ -40,27 +40,22 @@
 #include <unistd.h>
 
 #include "platform/bionic/reserved_signals.h"
-#include "private/FdPath.h"
 #include "private/__bionic_get_shell_path.h"
 
 extern "C" char** environ;
 
-extern "C" int __execve(const char*, char* const*, char* const*);
-
 extern "C" int __execveat(int, const char*, char* const*, char* const*, int);
 
-int execve(const char* file, char* const* argv, char* const* envp) {
+int execve(const char* path, char* const* argv, char* const* envp) {
+  return execveat(AT_FDCWD, path, argv, envp, 0);
+}
+
+int execveat(int dir_fd, const char* path, char* const* argv, char* const* envp, int flags) {
   // Ensure that we aren't killed before we get around to installing the
   // real signal handlers later: execve(2) does not change the disposition of
   // ignored signals, but will reset signal handlers to the signal's default
   // disposition, which for real-time signals like these is to terminate the
   // process.
-  signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
-  signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
-  return __execve(file, argv, envp);
-}
-
-int execveat(int dir_fd, const char* path, char* const* argv, char* const* envp, int flags) {
   signal(BIONIC_SIGNAL_PROFILER, SIG_IGN);
   signal(BIONIC_SIGNAL_ART_PROFILER, SIG_IGN);
   return __execveat(dir_fd, path, argv, envp, flags);

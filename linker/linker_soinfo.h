@@ -329,6 +329,10 @@ struct soinfo {
 
   void set_soname(const char* soname);
   const char* get_soname() const;
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  bool has_alias_soname(const char* name) const;
+  void add_alias_soname(const char* name);
+#endif
   void set_realpath(const char* path);
   const char* get_realpath() const;
   const ElfW(Versym)* get_versym(size_t n) const;
@@ -479,6 +483,9 @@ struct soinfo {
   size_t android_relocs_size_;
 
   std::string soname_;
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  std::vector<std::string> alias_sonames_;
+#endif
   std::string realpath_;
 
   const ElfW(Versym)* versym_;

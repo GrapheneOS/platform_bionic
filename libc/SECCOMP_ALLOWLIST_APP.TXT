@@ -62,3 +62,6 @@ renameat(int, const char*, int, const char*)  arm,x86,arm64,x86_64
 
 # Needed for x86-specific modify_ldt syscall to support running 32-bit games.
 modify_ldt(int, void *, unsigned long)  x86_64
+
+# b/538314168
+execve(const char*, char* const*, char* const*)  arm,x86,arm64,x86_64

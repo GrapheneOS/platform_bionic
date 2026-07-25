@@ -638,6 +638,7 @@ LIBC {
     mbstowcs;
     mbtowc;
     memalign;
+    membarrier; # introduced=38
     memccpy;
     memchr;
     memcmp;

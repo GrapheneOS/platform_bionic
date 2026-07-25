@@ -19,8 +19,7 @@
 // membarrier(2) is only supported for bionic builds (b/111199492).
 #if defined(__BIONIC__)
 
-#include <linux/membarrier.h>
-#include <sys/syscall.h>
+#include <sys/membarrier.h>
 
 #include "utils.h"
 
@@ -32,13 +31,13 @@ class ScopedErrnoCleaner {
 
 static bool HasMembarrier(int membarrier_cmd) {
   ScopedErrnoCleaner errno_cleaner;
-  int supported_cmds = syscall(__NR_membarrier, MEMBARRIER_CMD_QUERY, 0);
+  int supported_cmds = membarrier(MEMBARRIER_CMD_QUERY, 0, 0);
   return (supported_cmds > 0) && ((supported_cmds & membarrier_cmd) != 0);
 }
 
 TEST(membarrier, query) {
   ScopedErrnoCleaner errno_cleaner;
-  int supported = syscall(__NR_membarrier, MEMBARRIER_CMD_QUERY, 0);
+  int supported = membarrier(MEMBARRIER_CMD_QUERY, 0, 0);
   if (supported == -1 && errno == ENOSYS) GTEST_SKIP() << "no membarrier() in this kernel";
   ASSERT_GE(supported, 0);
 }
@@ -47,7 +46,7 @@ TEST(membarrier, global_barrier) {
   if (!HasMembarrier(MEMBARRIER_CMD_GLOBAL)) {
     GTEST_SKIP() << "MEMBARRIER_CMD_GLOBAL not supported";
   }
-  ASSERT_EQ(0, syscall(__NR_membarrier, MEMBARRIER_CMD_GLOBAL, 0));
+  ASSERT_EQ(0, membarrier(MEMBARRIER_CMD_GLOBAL, 0, 0));
 }
 
 static const char* MembarrierCommandToName(int membarrier_cmd) {
@@ -87,17 +86,17 @@ static void TestRegisterAndBarrierCommands(int membarrier_cmd_register,
   // Check barrier use without prior registration.
   if (membarrier_cmd_register == MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED) {
     // Global barrier use is always okay.
-    ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
+    ASSERT_EQ(0, membarrier(membarrier_cmd_barrier, 0, 0));
   } else {
     // Private barrier should fail.
-    ASSERT_ERRNO_FAILURE(EPERM, -1, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
+    ASSERT_ERRNO_FAILURE(EPERM, -1, membarrier(membarrier_cmd_barrier, 0, 0));
   }
 
   // Check registration for barrier succeeds.
-  ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_register, 0));
+  ASSERT_EQ(0, membarrier(membarrier_cmd_register, 0, 0));
 
   // Check barrier use after registration succeeds.
-  ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
+  ASSERT_EQ(0, membarrier(membarrier_cmd_barrier, 0, 0));
 }
 
 TEST(membarrier, global_expedited) {

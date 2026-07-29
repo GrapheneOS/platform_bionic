@@ -107,17 +107,22 @@ static HeapTaggingLevel __get_memtag_level_from_note(const ElfW(Phdr) * phdr_sta
   }
 }
 
-// Returns true if there's an environment setting (either sysprop or env var)
-// that should overwrite the ELF note, and places the equivalent heap tagging
-// level into *level.
-static bool get_environment_memtag_setting(HeapTaggingLevel* level) {
+struct EnvironmentMemtagSetting {
+  HeapTaggingLevel level = M_HEAP_TAGGING_LEVEL_NONE;
+};
+
+// Returns optional overrides for memory tagging if specified via environment
+// variables or sysprops.
+static EnvironmentMemtagSetting get_environment_memtag_setting() {
+  EnvironmentMemtagSetting env;
+
   static const char kMemtagPrognameSyspropPrefix[] = "arm64.memtag.process.";
   static const char kMemtagGlobalSysprop[] = "persist.arm64.memtag.default";
   static const char kMemtagOverrideSyspropPrefix[] =
       "persist.device_config.memory_safety_native.mode_override.process.";
 
   const char* progname = __libc_shared_globals()->init_progname;
-  if (progname == nullptr) return false;
+  if (progname == nullptr) return env;
 
   const char* basename = __gnu_basename(progname);
 
@@ -132,24 +137,23 @@ static bool get_environment_memtag_setting(HeapTaggingLevel* level) {
 
   if (!get_config_from_env_or_sysprops("MEMTAG_OPTIONS", sys_prop_names, arraysize(sys_prop_names),
                                        options_str, sizeof(options_str))) {
-    return false;
+    return env;
   }
 
   if (strcmp("sync", options_str) == 0) {
-    *level = M_HEAP_TAGGING_LEVEL_SYNC;
+    env.level = M_HEAP_TAGGING_LEVEL_SYNC;
   } else if (strcmp("async", options_str) == 0) {
-    *level = M_HEAP_TAGGING_LEVEL_ASYNC;
+    env.level = M_HEAP_TAGGING_LEVEL_ASYNC;
   } else if (strcmp("off", options_str) == 0) {
-    *level = M_HEAP_TAGGING_LEVEL_TBI;
+    env.level = M_HEAP_TAGGING_LEVEL_TBI;
   } else {
     async_safe_format_log(
         ANDROID_LOG_ERROR, "libc",
         "unrecognized memtag level: \"%s\" (options are \"sync\", \"async\", or \"off\").",
         options_str);
-    return false;
   }
 
-  return true;
+  return env;
 }
 
 // Returns the initial heap tagging level. Note: This function will never return
@@ -190,7 +194,11 @@ static HeapTaggingLevel __get_tagging_level(const memtag_dynamic_entries_t* memt
 
   // We can't short-circuit the environment override, as `stack` is still inherited from the
   // binary's settings.
-  get_environment_memtag_setting(&level);
+  EnvironmentMemtagSetting env = get_environment_memtag_setting();
+  if (env.level != M_HEAP_TAGGING_LEVEL_NONE) {
+    level = env.level;
+  }
+
   return level;
 }
 

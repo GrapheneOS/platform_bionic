@@ -42,6 +42,14 @@ extern "C" void scudo_malloc_set_track_allocation_stacks(int);
 // Protected by `g_heap_tagging_lock`.
 static HeapTaggingLevel heap_tagging_level = M_HEAP_TAGGING_LEVEL_NONE;
 
+static inline void maybe_set_memtag_track_allocations([[maybe_unused]] bool enable) {
+#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
+  if (__libc_shared_globals()->memtag_tracks_malloc_stacks) {
+    scudo_malloc_set_track_allocation_stacks(enable ? 1 : 0);
+  }
+#endif
+}
+
 void SetDefaultHeapTaggingLevel() {
 #if defined(__aarch64__)
 #if !__has_feature(hwaddress_sanitizer)
@@ -75,7 +83,7 @@ void SetDefaultHeapTaggingLevel() {
       scudo_malloc_disable_memory_tagging();
       break;
     case M_HEAP_TAGGING_LEVEL_SYNC:
-      scudo_malloc_set_track_allocation_stacks(1);
+      maybe_set_memtag_track_allocations(true);
       break;
     default:
       break;
@@ -155,14 +163,10 @@ bool SetHeapTaggingLevel(HeapTaggingLevel tag_level) {
         if (!set_tcf_on_all_threads(PR_MTE_TCF_ASYNC | PR_MTE_TCF_SYNC)) {
           set_tcf_on_all_threads(PR_MTE_TCF_ASYNC);
         }
-#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
-        scudo_malloc_set_track_allocation_stacks(0);
-#endif
+        maybe_set_memtag_track_allocations(false);
       } else if (tag_level == M_HEAP_TAGGING_LEVEL_SYNC) {
         set_tcf_on_all_threads(PR_MTE_TCF_SYNC);
-#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
-        scudo_malloc_set_track_allocation_stacks(1);
-#endif
+        maybe_set_memtag_track_allocations(true);
       }
       break;
     default:

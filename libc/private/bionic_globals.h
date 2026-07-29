@@ -144,6 +144,8 @@ struct libc_shared_globals {
 
   HeapTaggingLevel initial_heap_tagging_level = M_HEAP_TAGGING_LEVEL_NONE;
   _Atomic(bool) memtag_currently_on = false;
+  // Whether Scudo should record allocation stack traces for MTE error reports.
+  bool memtag_tracks_malloc_stacks = false;
   // See comments for __libc_memtag_stack / __libc_memtag_stack_abi above.
   bool initial_memtag_stack = false;
   bool initial_memtag_stack_abi = false;

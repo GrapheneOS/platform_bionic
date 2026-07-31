@@ -24,7 +24,7 @@ def warn_verbose(s):
 
 def is_interesting(path_str: str) -> bool:
     path = Path(path_str.lower())
-    uninteresting_extensions = [
+    uninteresting_extensions = (
         ".bp",
         ".map",
         ".md",
@@ -35,7 +35,8 @@ def is_interesting(path_str: str) -> bool:
         ".swp",
         ".txt",
         ".xml",
-    ]
+        ".zip",
+    )
     if path.suffix in uninteresting_extensions:
         return False
     if path.name in {"notice", "readme", "pylintrc"}:
@@ -131,13 +132,7 @@ def extract_copyright_at(lines: Sequence[str], i: int) -> int:
 
 
 def do_file(path: str) -> None:
-    raw = Path(path).read_bytes()
-    try:
-        content = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        warn("bad UTF-8 in %s" % path)
-        content = raw.decode("iso-8859-1")
-
+    content = Path(path).read_text(encoding="utf-8")
     lines = content.split("\n")
 
     if len(lines) <= 4:

@@ -302,14 +302,14 @@ TEST(setjmp, sigsetjmp_1_signal_mask) {
 
 #elif defined(__riscv)
 
-  // riscv64 callee saves: s0-s11, fs0-fs11
+  // riscv64 callee saves: s1-s11, fs0-fs11
+  // s0 is used as the frame pointer, so we skip that.
 
   // TODO: use Zfa to get 1.0 rather than the one_p trick.
   #define SET_REGS() \
     double one = 1, *one_p = &one; \
     asm volatile( \
-      "li s0, 8 ; \
-       li s1, 9 ; \
+      "li s1, 9 ; \
        li s2, 18 ; \
        li s3, 19 ; \
        li s4, 20 ; \
@@ -333,13 +333,12 @@ TEST(setjmp, sigsetjmp_1_signal_mask) {
        fadd.d fs10, fs9, fs1 ; \
        fadd.d fs11, fs10, fs1 ; \
       " : : "r"(one_p) : \
-      "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", \
+      "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", \
       "fs0", "fs1", "fs2", "fs3", "fs4", "fs5", \
       "fs6", "fs7", "fs8", "fs9", "fs10", "fs11")
   #define CLEAR_REGS() \
     asm volatile( \
-      "li s0, 0 ; \
-       li s1, 0 ; \
+      "li s1, 0 ; \
        li s2, 0 ; \
        li s3, 0 ; \
        li s4, 0 ; \
@@ -363,23 +362,22 @@ TEST(setjmp, sigsetjmp_1_signal_mask) {
        fmv.d.x fs10, zero ; \
        fmv.d.x fs11, zero ; \
       " : : : \
-      "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", \
+      "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", \
       "fs0", "fs1", "fs2", "fs3", "fs4", "fs5", \
       "fs6", "fs7", "fs8", "fs9", "fs10", "fs11")
   #define CHECK_REGS() \
     asm volatile( \
-      "sd s0, (0 * 8)%0 ; \
-       sd s1, (1 * 8)%0 ; \
-       sd s2, (2 * 8)%0 ; \
-       sd s3, (3 * 8)%0 ; \
-       sd s4, (4 * 8)%0 ; \
-       sd s5, (5 * 8)%0 ; \
-       sd s6, (6 * 8)%0 ; \
-       sd s7, (7 * 8)%0 ; \
-       sd s8, (8 * 8)%0 ; \
-       sd s9, (9 * 8)%0 ; \
-       sd s10, (10 * 8)%0 ; \
-       sd s11, (11 * 8)%0 ; \
+      "sd s1, (0 * 8)%0 ; \
+       sd s2, (1 * 8)%0 ; \
+       sd s3, (2 * 8)%0 ; \
+       sd s4, (3 * 8)%0 ; \
+       sd s5, (4 * 8)%0 ; \
+       sd s6, (5 * 8)%0 ; \
+       sd s7, (6 * 8)%0 ; \
+       sd s8, (7 * 8)%0 ; \
+       sd s9, (8 * 8)%0 ; \
+       sd s10, (9 * 8)%0 ; \
+       sd s11, (10 * 8)%0 ; \
        fsd fs0, (0 * 8)%1 ; \
        fsd fs1, (1 * 8)%1 ; \
        fsd fs2, (2 * 8)%1 ; \
@@ -393,13 +391,13 @@ TEST(setjmp, sigsetjmp_1_signal_mask) {
        fsd fs10, (10 * 8)%1 ; \
        fsd fs11, (11 * 8)%1 ; \
       " : "=m"(regs), "=m"(fregs) : : \
-      "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11"); \
-    EXPECT_EQ( 8, regs[0]);  EXPECT_EQ( 9, regs[1]); \
-    EXPECT_EQ(18, regs[2]);  EXPECT_EQ(19, regs[3]); \
-    EXPECT_EQ(22, regs[4]);  EXPECT_EQ(23, regs[5]); \
-    EXPECT_EQ(24, regs[6]);  EXPECT_EQ(25, regs[7]); \
-    EXPECT_EQ(26, regs[8]);  EXPECT_EQ(27, regs[9]); \
-    EXPECT_EQ(27, regs[10]); EXPECT_EQ(28, regs[11]); \
+      "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11"); \
+    EXPECT_EQ( 9, regs[0]); \
+    EXPECT_EQ(18, regs[1]);  EXPECT_EQ(19, regs[2]); \
+    EXPECT_EQ(20, regs[3]);  EXPECT_EQ(21, regs[4]); \
+    EXPECT_EQ(22, regs[5]);  EXPECT_EQ(23, regs[6]); \
+    EXPECT_EQ(24, regs[7]);  EXPECT_EQ(25, regs[8]); \
+    EXPECT_EQ(26, regs[9]); EXPECT_EQ(27, regs[10]); \
     EXPECT_EQ(0.0, fregs[0]); EXPECT_EQ(1.0, fregs[1]); \
     EXPECT_EQ(2.0, fregs[2]); EXPECT_EQ(3.0, fregs[3]); \
     EXPECT_EQ(4.0, fregs[4]); EXPECT_EQ(5.0, fregs[5]); \

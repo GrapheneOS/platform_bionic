@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Run with directory arguments from any directory, with no special setup
-# required.
 
 import argparse
+import difflib
 import logging
 import os
 from pathlib import Path
 import re
+import shlex
 import sys
 from typing import Sequence
 
@@ -166,38 +166,100 @@ def do_dir(arg):
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Generate Bionic NOTICE files.")
+    parser = argparse.ArgumentParser(description="Generate, update, or check Bionic NOTICE files.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Check NOTICE file for diffs instead of updating.",
+    )
     parser.add_argument(
         "--verbose",
         action="store_true",
         help="Enable debug log output.",
     )
     parser.add_argument(
-        "targets",
-        nargs="*",
-        default=["."],
-        help="Files or directories to scan.",
+        "notice_file",
+        type=Path,
+        help="Path to the NOTICE file to generate or check.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+
+    if args.notice_file.name != "NOTICE":
+        parser.error(f"target must be a NOTICE file, got '{args.notice_file}'")
+
+    target_dir = args.notice_file.parent
+    if not target_dir.is_dir():
+        parser.error(f"directory '{target_dir}' does not exist or is not a directory")
+
+    resolved_dir = target_dir.resolve()
+    if not (resolved_dir.name == "bionic" or any(x.name == "bionic" for x in resolved_dir.parents)):
+        parser.error(f"{resolved_dir} is not in bionic/")
+
+    return args
+
+
+def check_notice_is_okay(notice_file: Path, generated_text: str) -> bool:
+    try:
+        existing_text = notice_file.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        logging.warning("File at %s does not exist", notice_file)
+        return False
+
+    if existing_text.strip() == generated_text.strip():
+        print(f"NOTICE file at {notice_file} is up-to-date.")
+        return True
+
+    diff_str = "".join(
+        difflib.unified_diff(
+            existing_text.splitlines(keepends=True),
+            generated_text.splitlines(keepends=True),
+            fromfile=f"a/{notice_file}",
+            tofile=f"b/{notice_file}",
+        )
+    )
+    logging.error("NOTICE file out of date: %s\n%s", notice_file, diff_str)
+
+    return False
 
 
 def main() -> None:
     args = parse_args()
-    log_level = logging.DEBUG if args.verbose else logging.WARNING
+
+    # `args.check` is intended for use in builds, so ignore warnings to keep spam down.
+    if args.verbose:
+        log_level = logging.DEBUG
+    elif args.check:
+        log_level = logging.ERROR
+    else:
+        log_level = logging.WARNING
 
     logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
 
-    for arg in args.targets:
-        if os.path.isdir(arg):
-            do_dir(arg)
-        else:
-            do_file(arg)
+    notice_file: Path = args.notice_file
+    target_dir = notice_file.parent
+    do_dir(target_dir)
 
+    output_lines = []
     for notice in sorted(copyrights):
-        print(notice)
-        print()
-        print("-" * 67)
-        print()
+        output_lines += (
+            notice,
+            "",
+            "-" * 67,
+            "",
+        )
+
+    generated_text = "\n".join(output_lines)
+
+    if not args.check:
+        notice_file.write_text(generated_text, encoding="utf-8")
+        return
+
+    if check_notice_is_okay(notice_file, generated_text):
+        return
+
+    cmd_str = shlex.join(("python3", "bionic/libc/tools/generate_notice.py", str(notice_file)))
+    logging.error("To update this NOTICE file, run:\n  %s\n\n", cmd_str)
+    sys.exit(1)
 
 
 if __name__ == "__main__":

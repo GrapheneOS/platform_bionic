@@ -751,6 +751,10 @@ TEST(math_h, expl) {
   ASSERT_DOUBLE_EQ(M_E, expl(1.0L));
 }
 
+TEST(math_h, exp10f) {
+  ASSERT_FLOAT_EQ(100.0f, exp10f(2.0f));
+}
+
 TEST(math_h, exp2) {
   ASSERT_DOUBLE_EQ(8.0, exp2(3.0));
 }

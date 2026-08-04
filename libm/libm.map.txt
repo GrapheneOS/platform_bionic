@@ -96,6 +96,7 @@ LIBC {
     erff;
     erfl;
     exp;
+    exp10f; # introduced=38
     exp2;
     exp2f;
     exp2l;

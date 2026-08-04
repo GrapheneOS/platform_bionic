@@ -143,7 +143,7 @@ TEST(sys_hwprobe, __riscv_hwprobe_scalar_perf) {
 
 TEST(sys_hwprobe, __riscv_hwprobe_vector_perf) {
 #if defined(__riscv)
-  riscv_hwprobe probes[] = {{.key = RISCV_HWPROBE_KEY_MISALIGNED_SCALAR_PERF}};
+  riscv_hwprobe probes[] = {{.key = RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF}};
   ASSERT_EQ(0, __riscv_hwprobe(probes, key_count(probes), 0, nullptr, 0));
 
   EXPECT_EQ(RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF, probes[0].key);
@@ -177,7 +177,7 @@ TEST(sys_hwprobe, __riscv_hwprobe_syscall_vdso) {
     {.key = RISCV_HWPROBE_KEY_MISALIGNED_SCALAR_PERF},
     {.key = RISCV_HWPROBE_KEY_MISALIGNED_VECTOR_PERF},
   };
-  ASSERT_EQ(0, syscall(SYS_riscv_hwprobe, key_count(probes_syscall), 0, nullptr, 0));
+  ASSERT_EQ(0, syscall(SYS_riscv_hwprobe, probes_syscall, key_count(probes_syscall), 0, nullptr, 0));
 
   // Check we got the same answers from the vdso and the syscall.
   for (size_t i = 0; i < key_count(probes_vdso); ++i) {

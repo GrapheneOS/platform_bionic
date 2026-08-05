@@ -2,24 +2,15 @@
 # Run with directory arguments from any directory, with no special setup
 # required.
 
+import argparse
+import logging
 import os
 from pathlib import Path
 import re
 import sys
 from typing import Sequence
 
-VERBOSE = False
-
 copyrights = set()
-
-
-def warn(s):
-    sys.stderr.write("warning: %s\n" % s)
-
-
-def warn_verbose(s):
-    if VERBOSE:
-        warn(s)
 
 
 def is_interesting(path_str: str) -> bool:
@@ -136,15 +127,14 @@ def do_file(path: str) -> None:
     lines = content.split("\n")
 
     if len(lines) <= 4:
-        warn_verbose("ignoring short file %s" % path)
+        logging.debug("ignoring short file %s", path)
         return
 
     if not "Copyright" in content:
         if "public domain" in content.lower():
-            warn_verbose("ignoring public domain file %s" % path)
+            logging.debug("ignoring public domain file %s", path)
             return
-        warn('no copyright notice found in "%s" (%d lines)' %
-             (path, len(lines)))
+        logging.warning('no copyright notice found in "%s" (%d lines)', path, len(lines))
         return
 
     # Skip over our own files if they're SPDX licensed.
@@ -175,12 +165,29 @@ def do_dir(arg):
                 do_file(path)
 
 
-def main() -> None:
-    args = sys.argv[1:]
-    if len(args) == 0:
-        args = ["."]
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Generate Bionic NOTICE files.")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Enable debug log output.",
+    )
+    parser.add_argument(
+        "targets",
+        nargs="*",
+        default=["."],
+        help="Files or directories to scan.",
+    )
+    return parser.parse_args()
 
-    for arg in args:
+
+def main() -> None:
+    args = parse_args()
+    log_level = logging.DEBUG if args.verbose else logging.WARNING
+
+    logging.basicConfig(level=log_level, format="%(levelname)s: %(message)s")
+
+    for arg in args.targets:
         if os.path.isdir(arg):
             do_dir(arg)
         else:

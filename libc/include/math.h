@@ -130,6 +130,12 @@ double exp2(double __x);
 float exp2f(float __x);
 long double exp2l(long double __x);
 
+/**
+ * [exp10f(3)](https://man7.org/linux/man-pages/man3/exp10f.3.html)
+ * returns 10 to the power of the argument.
+ */
+float exp10f(float __x) __INTRODUCED_IN(38);
+
 double expm1(double __x);
 float expm1f(float __x);
 long double expm1l(long double __x);

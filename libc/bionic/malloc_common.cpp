@@ -349,6 +349,7 @@ extern "C" int __sanitizer_malloc_info(int, FILE*) {
   return -1;
 }
 
+#if defined(__clang__) && __clang_major__ < 23
 extern "C" void __sanitizer_free_sized(void* ptr, size_t) {
   __sanitizer_free(ptr);
 }
@@ -356,6 +357,7 @@ extern "C" void __sanitizer_free_sized(void* ptr, size_t) {
 extern "C" void __sanitizer_free_aligned_sized(void* ptr, size_t, size_t) {
   __sanitizer_free(ptr);
 }
+#endif
 #endif
 // =============================================================================
 

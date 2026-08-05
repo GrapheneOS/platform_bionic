@@ -24,16 +24,18 @@
 
 #include <string>
 
+#include <meminfo/kernel_page_size.h>
+
 template <typename StatVfsT> void Check(StatVfsT& sb) {
-#if defined(__x86_64__)
   // On x86_64 based 16kb page size targets, the page size in userspace is simulated to 16kb but
   // the underlying filesystem block size would remain unchanged, i.e., 4kb.
   // For more info:
   // https://source.android.com/docs/core/architecture/16kb-page-size/getting-started-cf-x86-64-pgagnostic
-  EXPECT_EQ(4096, static_cast<int>(sb.f_bsize));
-#else
-  EXPECT_EQ(getpagesize(), static_cast<int>(sb.f_bsize));
-#endif
+  int expected_block_size = android::meminfo::kernel_page_size();
+  if (expected_block_size == -1) {
+    expected_block_size = getpagesize();
+  }
+  EXPECT_EQ(expected_block_size, static_cast<int>(sb.f_bsize));
   EXPECT_EQ(0U, sb.f_bfree);
   EXPECT_EQ(0U, sb.f_ffree);
   EXPECT_EQ(255U, sb.f_namemax);

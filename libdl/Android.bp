@@ -252,3 +252,8 @@ genrule {
     tools: ["generate-version-script"],
     cmd: "$(location generate-version-script) x86_64 $(in) $(out)",
 }
+
+genrule {
+    name: "libdl_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

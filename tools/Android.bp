@@ -19,3 +19,8 @@ python_binary_host {
     name: "generate-version-script",
     srcs: ["generate-version-script.py"],
 }
+
+genrule {
+    name: "tools_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

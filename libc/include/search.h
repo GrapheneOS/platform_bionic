@@ -59,7 +59,7 @@ typedef enum {
 #if defined(__USE_BSD) || defined(__USE_GNU)
 /** The hash table type for hcreate_r()/hdestroy_r()/hsearch_r(). */
 struct hsearch_data {
-  void* _Nullable __opaque;
+  struct __hsearch* _Nullable __hsearch;
 };
 #endif
 

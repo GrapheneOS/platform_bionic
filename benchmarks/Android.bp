@@ -211,3 +211,8 @@ cc_binary {
         },
     },
 }
+
+genrule {
+    name: "benchmarks_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

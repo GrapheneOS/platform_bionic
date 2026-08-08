@@ -634,3 +634,8 @@ cc_fuzz {
     // and maybe also the [deprecated] LLVM fuzzer infrastructure?
     corpus: [":bionic_prebuilt_test_elf_files_arm64"],
 }
+
+genrule {
+    name: "linker_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

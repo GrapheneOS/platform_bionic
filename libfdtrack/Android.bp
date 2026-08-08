@@ -48,3 +48,8 @@ cc_test {
     test_suites: ["device-tests"],
     runtime_libs: ["libfdtrack"],
 }
+
+genrule {
+    name: "libfdtrack_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

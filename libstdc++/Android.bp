@@ -1,0 +1,19 @@
+package {
+    default_applicable_licenses: ["bionic_libstdc++_license"],
+}
+
+license {
+    name: "bionic_libstdc++_license",
+    visibility: [":__subpackages__"],
+    license_kinds: [
+        "SPDX-license-identifier-BSD",
+    ],
+    license_text: [
+        "NOTICE",
+    ],
+}
+
+genrule {
+    name: "libstdc++_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

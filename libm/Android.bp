@@ -619,3 +619,8 @@ filegroup {
     name: "libc_ldexp_srcs",
     srcs: ["upstream-freebsd/lib/msun/src/s_scalbn.c"],
 }
+
+genrule {
+    name: "libm_notice_check",
+    defaults: ["bionic_notice_check_defaults"],
+}

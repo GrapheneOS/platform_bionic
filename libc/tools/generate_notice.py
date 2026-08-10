@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shlex
 import sys
-from typing import Sequence
+from typing import Optional, Sequence
 
 copyrights = set()
 
@@ -165,6 +165,15 @@ def do_dir(arg):
                 do_file(path)
 
 
+def find_bionic_dir(target_dir: Path) -> Optional[Path]:
+    if target_dir.name == "bionic":
+        return target_dir
+    for parent in target_dir.parents:
+        if parent.name == "bionic":
+            return parent
+    return None
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate, update, or check Bionic NOTICE files.")
     parser.add_argument(
@@ -187,14 +196,20 @@ def parse_args() -> argparse.Namespace:
     if args.notice_file.name != "NOTICE":
         parser.error(f"target must be a NOTICE file, got '{args.notice_file}'")
 
+    # Resolve this now, since we do `relative_to` checks later, and those are
+    # textual.
+    args.notice_file = args.notice_file.resolve()
     target_dir = args.notice_file.parent
     if not target_dir.is_dir():
         parser.error(f"directory '{target_dir}' does not exist or is not a directory")
 
-    resolved_dir = target_dir.resolve()
-    if not (resolved_dir.name == "bionic" or any(x.name == "bionic" for x in resolved_dir.parents)):
-        parser.error(f"{resolved_dir} is not in bionic/")
-
+    bionic_dir = find_bionic_dir(target_dir)
+    if not bionic_dir:
+        parser.error(f"{target_dir} is not in bionic/")
+    # It's admittedly a bit hacky to pretend this is a flag, but probably
+    # less so than `find_bionic_dir`ing here for validation, and again later to
+    # actually use the value?
+    args.bionic_dir = bionic_dir
     return args
 
 
@@ -257,7 +272,17 @@ def main() -> None:
     if check_notice_is_okay(notice_file, generated_text):
         return
 
-    cmd_str = shlex.join(("python3", "bionic/libc/tools/generate_notice.py", str(notice_file)))
+    bionic_dir: Path = args.bionic_dir
+    android_root = bionic_dir.parent
+
+    script_path = (bionic_dir / "libc" / "tools" / "generate_notice.py").relative_to(android_root)
+    notice_path = notice_file.relative_to(android_root)
+
+    regen_cmd = shlex.join(("python3", str(script_path), str(notice_path)))
+    # Include a _literal_ `cd ANDROID_BUILD_TOP` here, since it's likely that
+    # the user is seeing this notice either from an `envsetup`'ed shell or
+    # treehugger error. Variable expansion is portable.
+    cmd_str = f'(cd "${{ANDROID_BUILD_TOP:?}}" && {regen_cmd})'
     logging.error("To update this NOTICE file, run:\n  %s\n\n", cmd_str)
     sys.exit(1)
 

@@ -483,9 +483,6 @@ struct soinfo {
   size_t android_relocs_size_;
 
   std::string soname_;
-#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
-  std::vector<std::string> alias_sonames_;
-#endif
   std::string realpath_;
 
   const ElfW(Versym)* versym_;
@@ -539,6 +536,10 @@ struct soinfo {
 
   // Only used by AArch64 at the moment.
   std::shared_ptr<GnuPropertySection> note_gnu_property_;
+
+#ifdef RELEASE_ZYGOTE_AWARE_PAGE_TABLE_SHARING
+  std::vector<std::string> alias_sonames_;
+#endif
 };
 
 // This function is used by dlvsym() to calculate hash of sym_ver

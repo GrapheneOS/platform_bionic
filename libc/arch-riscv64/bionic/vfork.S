@@ -42,11 +42,7 @@ ENTRY(vfork)
   sw      t1, 20(t0)
 
   li      a0, (CLONE_VM | CLONE_VFORK | SIGCHLD)
-  li      a1, 0 //uses a duplicate of the parent's stack
-  li      a2, 0
-  li      a3, 0
-  li      a4, 0
-
+  li      a1, 0 // No new stack.
   li      a7, __NR_clone
   ecall
 

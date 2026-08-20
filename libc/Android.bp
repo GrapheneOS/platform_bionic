@@ -444,6 +444,11 @@ cc_library_static {
     local_include_dirs: [
         "upstream-freebsd/android/include",
     ],
+
+    extra_include_dir_deps: [
+        // qsort_r.c #includes qsort.c
+        "upstream-freebsd/lib/libc/stdlib/qsort.c",
+    ],
 }
 
 cc_library_static {
@@ -493,6 +498,10 @@ cc_library_static {
         "upstream-netbsd/lib/libc/stdlib/rand_r.c",
         "upstream-netbsd/lib/libc/stdlib/seed48.c",
         "upstream-netbsd/lib/libc/stdlib/srand48.c",
+    ],
+    extra_include_dir_deps: [
+        // #included from regexec.c
+        "upstream-netbsd/lib/libc/regex/engine.c",
     ],
     multilib: {
         lib32: {
@@ -1306,7 +1315,7 @@ cc_library_static {
     ],
 
     cppflags: ["-Wold-style-cast"],
-    include_dirs: ["bionic/libstdc++/include"],
+    header_libs: ["libstdc++_hdrs"],
 }
 
 genrule {
@@ -1995,7 +2004,7 @@ cc_library {
         "libc_defaults",
         "bug_24465209_workaround",
     ],
-    include_dirs: ["bionic/libstdc++/include"],
+    header_libs: ["libstdc++_hdrs"],
     srcs: [
         "bionic/__cxa_guard.cpp",
         "bionic/__cxa_pure_virtual.cpp",

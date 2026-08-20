@@ -22,11 +22,11 @@ cc_library_static {
     ],
     header_libs: [
         "libasync_safe_headers",
+        "libstdc++_hdrs",
     ],
 
     include_dirs: [
         "bionic/libc",
-        "bionic/libstdc++/include",
     ],
     export_include_dirs: ["include"],
     apex_available: [

@@ -69,11 +69,14 @@ bool ContextNode::CheckAccessAndOpen() {
 }
 
 void ContextNode::ResetAccess() {
-  if (!CheckAccess()) {
-    Unmap();
-    no_access_ = true;
-  } else {
-    no_access_ = false;
+  const bool no_access = !CheckAccess();
+
+  // Avoid dirtying memory / triggering CoW for shared nodes if the state hasn't changed.
+  if (no_access_ != no_access) {
+    no_access_ = no_access;
+    if (no_access_) {
+      Unmap();
+    }
   }
 }
 

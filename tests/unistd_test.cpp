@@ -565,17 +565,13 @@ TEST(UNISTD_TEST, syncfs) {
 
 TEST(UNISTD_TEST, _Fork) {
 #if defined(__BIONIC__)
-  pid_t rc = _Fork();
-  ASSERT_NE(-1, rc);
-  if (rc == 0) {
+  pid_t pid = _Fork();
+  ASSERT_NE(-1, pid);
+  if (pid == 0) {
     _exit(66);
   }
 
-  int status;
-  pid_t wait_result = waitpid(rc, &status, 0);
-  ASSERT_EQ(wait_result, rc);
-  ASSERT_TRUE(WIFEXITED(status));
-  ASSERT_EQ(66, WEXITSTATUS(status));
+  AssertChildExited(pid, 66);
 #endif
 }
 
@@ -588,9 +584,9 @@ TEST(UNISTD_TEST, vfork) {
   ASSERT_EQ(syscall(__NR_getpid), cached_pid);
   ASSERT_FALSE(self->is_vforked());
 
-  pid_t rc = vfork();
-  ASSERT_NE(-1, rc);
-  if (rc == 0) {
+  pid_t pid = vfork();
+  ASSERT_NE(-1, pid);
+  if (pid == 0) {
     if (self->get_cached_pid(&cached_pid)) {
       const char* error = "__get_thread()->cached_pid_ set after vfork\n";
       write(STDERR_FILENO, error, strlen(error));
@@ -608,12 +604,7 @@ TEST(UNISTD_TEST, vfork) {
     ASSERT_TRUE(self->get_cached_pid(&cached_pid));
     ASSERT_EQ(syscall(__NR_getpid), cached_pid);
     ASSERT_FALSE(self->is_vforked());
-
-    int status;
-    pid_t wait_result = waitpid(rc, &status, 0);
-    ASSERT_EQ(wait_result, rc);
-    ASSERT_TRUE(WIFEXITED(status));
-    ASSERT_EQ(0, WEXITSTATUS(status));
+    AssertChildExited(pid, 0);
   }
 #endif
 }

@@ -206,11 +206,25 @@ TEST_F(fdsan_DeathTest, unique_fd_unowned_close_after_move) {
 #endif
 }
 
+TEST_F(fdsan, clone) {
+  android::base::unique_fd fd(open("/dev/null", O_RDONLY));
+
+  pid_t pid = clone(nullptr, nullptr, SIGCHLD, nullptr);
+  ASSERT_NE(-1, pid) << strerror(errno);
+
+  if (pid == 0) {
+    close(fd.get());
+    _exit(0);
+  }
+
+  AssertChildExited(pid, 0);
+}
+
 TEST_F(fdsan, vfork) {
   android::base::unique_fd fd(open("/dev/null", O_RDONLY));
 
   pid_t pid = vfork();
-  ASSERT_NE(-1, pid);
+  ASSERT_NE(-1, pid) << strerror(errno);
 
   if (pid == 0) {
     close(fd.get());

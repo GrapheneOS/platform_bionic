@@ -340,19 +340,15 @@ FDTRACK_TEST(recvmsg, ({
 FDTRACK_TEST_NAME(vfork, "open", ({
   int fd = open("/dev/null", O_RDONLY);
 
-  pid_t rc = vfork();
-  ASSERT_NE(-1, rc);
+  pid_t pid = vfork();
+  ASSERT_NE(-1, pid);
 
-  if (rc == 0) {
+  if (pid == 0) {
     close(fd);
     _exit(0);
   }
 
-  int status;
-  pid_t wait_result = waitpid(rc, &status, 0);
-  ASSERT_EQ(wait_result, rc);
-  ASSERT_TRUE(WIFEXITED(status));
-  ASSERT_EQ(0, WEXITSTATUS(status));
+  AssertChildExited(pid, 0);
 
   fd;
 }));

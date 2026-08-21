@@ -250,6 +250,9 @@ __attribute__((no_sanitize("hwaddress", "memtag"))) void __libc_init_mte(
   HeapTaggingLevel level =
       __get_tagging_level(memtag_dynamic_entries, phdr_start, phdr_ct, load_bias, &memtag_stack);
   if (memtag_stack) __libc_shared_globals()->initial_memtag_stack_abi = true;
+#if defined(USE_SCUDO) && !__has_feature(hwaddress_sanitizer)
+  __libc_shared_globals()->memtag_tracks_malloc_stacks = true;
+#endif
 
   if (int64_t timed_upgrade = __get_memtag_upgrade_secs()) {
     if (level == M_HEAP_TAGGING_LEVEL_ASYNC) {

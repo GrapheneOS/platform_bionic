@@ -39,6 +39,9 @@
 
 #include "platform/bionic/macros.h"
 #include "private/bionic_defs.h"
+#include "private/bionic_fdtrack.h"
+
+#include <android/fdsan.h>
 
 extern "C" pid_t __bionic_clone(uint32_t flags, void* child_stack, int* parent_tid, void* tls, int* child_tid, int (*fn)(void*), void* arg);
 extern "C" pid_t __bionic_clone3(clone_args* cl_args, size_t cl_args_size, int (*fn)(void*),
@@ -63,6 +66,7 @@ struct clone_id_info {
   pthread_internal_t* self;
   pid_t parent_pid;
   pid_t caller_tid;
+  int flags;
 };
 
 static inline clone_id_info clone_prologue(int flags) {
@@ -88,11 +92,22 @@ static inline clone_id_info clone_prologue(int flags) {
   __arm_za_disable();
 #endif
 
-  return {self, parent_pid, caller_tid};
+  return {self, parent_pid, caller_tid, flags};
 }
 
 static inline int clone_epilogue(clone_id_info& ciinfo, int clone_result) {
-  if (clone_result != 0) {
+  if (clone_result == 0) {
+    // We're the child.
+    // If we'll be sharing address space, disable fdsan like fork() does.
+    if (!(ciinfo.flags & (CLONE_VM | CLONE_VFORK))) {
+      android_fdsan_set_error_level(ANDROID_FDSAN_ERROR_LEVEL_DISABLED);
+      android_fdtrack_set_globally_enabled(false);
+    }
+    if (ciinfo.self->tid == -1) {
+      ciinfo.self->tid = syscall(__NR_gettid);
+      ciinfo.self->set_cached_pid(ciinfo.self->tid);
+    }
+  } else {
     // We're the parent, so put our known pid and tid back in place.
     // We leave the child without a cached pid and tid, but:
     // 1. pthread_create gives its children their own pthread_internal_t with the correct pid and
@@ -102,9 +117,6 @@ static inline int clone_epilogue(clone_id_info& ciinfo, int clone_result) {
     // If any other cases become important, we could use a double trampoline like __pthread_start.
     ciinfo.self->tid = ciinfo.caller_tid;
     ciinfo.self->set_cached_pid(ciinfo.parent_pid);
-  } else if (ciinfo.self->tid == -1) {
-    ciinfo.self->tid = syscall(__NR_gettid);
-    ciinfo.self->set_cached_pid(ciinfo.self->tid);
   }
 
   return clone_result;

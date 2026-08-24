@@ -143,7 +143,10 @@ TEST(fdtrack, fork) {
         static int fd = open("/dev/null", O_WRONLY | O_CLOEXEC);
         ASSERT_NE(-1, fd);
 
-        auto events = FdtrackRun([]() { close(fd); }, false);
+        auto events = FdtrackRun([]() {
+          ASSERT_FALSE(android_fdtrack_get_enabled());
+          close(fd);
+        }, false);
         ASSERT_EQ(0U, events.size());
         exit(0);
       }(),
@@ -337,11 +340,32 @@ FDTRACK_TEST(recvmsg, ({
   received_fd.release();
 }));
 
+FDTRACK_TEST_NAME(clone, "open", ({
+  ASSERT_TRUE(android_fdtrack_get_enabled());
+
+  int fd = open("/dev/null", O_RDONLY);
+
+  pid_t pid = clone(nullptr, nullptr, SIGCHLD, nullptr);
+  ASSERT_NE(-1, pid) << strerror(errno);
+
+  if (pid == 0) {
+    ASSERT_FALSE(android_fdtrack_get_enabled());
+    close(fd);
+    _exit(0);
+  }
+
+  AssertChildExited(pid, 0);
+
+  fd;
+}));
+
 FDTRACK_TEST_NAME(vfork, "open", ({
+  ASSERT_TRUE(android_fdtrack_get_enabled());
+
   int fd = open("/dev/null", O_RDONLY);
 
   pid_t pid = vfork();
-  ASSERT_NE(-1, pid);
+  ASSERT_NE(-1, pid) << strerror(errno);
 
   if (pid == 0) {
     close(fd);

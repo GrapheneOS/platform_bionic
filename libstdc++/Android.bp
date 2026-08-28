@@ -17,3 +17,27 @@ genrule {
     name: "libstdc++_notice_check",
     defaults: ["bionic_notice_check_defaults"],
 }
+
+cc_library_headers {
+    name: "libstdc++_hdrs",
+    export_include_dirs: ["include"],
+    // new doesn't end in .h so it's not picked up by soong automatically
+    extra_export_include_dirs_deps: ["include/new"],
+
+    // Don't link against default libraries
+    system_shared_libs: [],
+
+    native_bridge_supported: true,
+    host_supported: true,
+    host_cross_supported: true,
+    target: {
+        linux_bionic: {
+            enabled: true,
+        },
+    },
+
+    apex_available: [
+        "//apex_available:platform",
+        "//apex_available:anyapex",
+    ],
+}

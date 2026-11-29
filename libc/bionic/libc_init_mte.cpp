@@ -120,7 +120,15 @@ static bool is_debuggable_build() {
 }
 
 static bool is_memtag_incompatible_vendor_prog(const char* progname) {
-  return false;
+  static constexpr const char* kProgNames[] = {
+      "/apex/com.google.pixel.camera.hal/bin/hw/android.hardware.camera.provider@2.7-service-google",
+      "/apex/com.google.android.widevine/bin/hw/android.hardware.drm-service.widevine-rikers",
+  };
+
+  for (const char* name : kProgNames) {
+    if (strcmp(progname, name) == 0) return true;
+  }
+  return __libc_is_incompatible_shared_modem_platform(progname);
 }
 
 struct EnvironmentMemtagSetting {

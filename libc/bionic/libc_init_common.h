@@ -77,4 +77,6 @@ __LIBC_HIDDEN__ void __libc_init_fork_handler();
 
 __LIBC_HIDDEN__ void __libc_set_target_sdk_version(int target);
 
+__LIBC_HIDDEN__ bool __libc_is_incompatible_shared_modem_platform(const char* prog_path);
+
 #endif

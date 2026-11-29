@@ -40,6 +40,7 @@
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/personality.h>
+#include <sys/system_properties.h>
 #include <sys/time.h>
 #include <unistd.h>
 
@@ -51,6 +52,7 @@
 #include "private/bionic_globals.h"
 #include "private/bionic_tls.h"
 #include "pthread_internal.h"
+#include "sysprop_helpers.h"
 
 extern "C" int __system_properties_init(void);
 extern "C" void scudo_malloc_set_zero_contents(int);
@@ -438,4 +440,28 @@ void __libc_fini(void* array) {
     Dtor dtor = fini_array[--count];
     if (dtor != minus1) dtor();
   }
+}
+
+bool __libc_is_incompatible_shared_modem_platform(const char* prog_path) {
+  static constexpr const char* kDeviceNames[] = {
+      "tokay",
+      "caiman",
+      "komodo",
+      "comet",
+      "stallion",
+      "frankel",
+      "blazer",
+      "mustang",
+      "rango",
+  };
+
+  if (strcmp(prog_path, "/vendor/bin/shared_modem_platform") != 0) return false;
+
+  char device_name[PROP_VALUE_MAX];
+  if (!get_property_value("ro.product.name", device_name, sizeof(device_name))) return false;
+
+  for (const char* name : kDeviceNames) {
+    if (strcmp(device_name, name) == 0) return true;
+  }
+  return false;
 }

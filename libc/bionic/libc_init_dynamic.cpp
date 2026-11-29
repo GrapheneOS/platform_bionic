@@ -103,6 +103,15 @@ static void init_prog_id(libc_globals* globals) {
 
 #define IS(prog) (!strcmp(exe_path, prog))
 
+  if (__libc_is_incompatible_shared_modem_platform(exe_path)
+      || IS("/apex/com.google.pixel.camera.hal/bin/hw/android.hardware.camera.provider@2.7-service-google")
+      || IS("/system/bin/surfaceflinger")
+      // needed for Pixel Tablet as of Android 15, see https://github.com/GrapheneOS/os-issue-tracker/issues/4306
+      || IS("/vendor/bin/hw/android.hardware.audio.service")
+  ) {
+    flags = GLOBAL_FLAG_DISABLE_HARDENED_MALLOC;
+  }
+
 #undef IS
 
   if (is_debuggable_build()) {

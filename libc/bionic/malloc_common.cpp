@@ -153,11 +153,8 @@ extern "C" int mallopt(int param, int value) {
   }
 
   if (param == M_BIONIC_RESTORE_DEFAULT_SIGABRT_HANDLER) {
-    if (__libc_globals->saved_sigabrt_handler.sa_sigaction != nullptr) {
-      sigaction(SIGABRT, &__libc_globals->saved_sigabrt_handler, nullptr);
-      return 1;
-    }
-    return 0;
+    return __libc_globals->have_saved_sigabrt_handler &&
+           sigaction64(SIGABRT, &__libc_globals->saved_sigabrt_handler, nullptr) == 0;
   }
 
   if (param == M_BIONIC_ZERO_INIT) {
@@ -548,6 +545,8 @@ void MallocInitImpl(libc_globals* globals);
 // and libc_init_static.cpp.
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 __LIBC_HIDDEN__ void __libc_init_malloc(libc_globals* globals) {
+  globals->have_saved_sigabrt_handler =
+      sigaction64(SIGABRT, nullptr, &globals->saved_sigabrt_handler) == 0;
 #if !defined(LIBC_STATIC)
   MallocInitImpl(globals);
 #else

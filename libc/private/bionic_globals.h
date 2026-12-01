@@ -69,7 +69,8 @@ struct libc_globals {
   MallocDispatch malloc_dispatch_table;
   int prog_id;
   bool is_sigchainlib_mte_sigsegv_interception_enabled;
-  struct sigaction saved_sigabrt_handler;
+  bool have_saved_sigabrt_handler;
+  struct sigaction64 saved_sigabrt_handler;
   int flags;
 };
 

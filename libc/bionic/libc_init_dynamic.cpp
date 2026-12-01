@@ -43,6 +43,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/mman.h>
 #include "bionic/pthread_internal.h"
 #include "libc_init_common.h"
 
@@ -50,6 +51,7 @@
 #include "private/bionic_elf_tls.h"
 #include "private/bionic_globals.h"
 #include "platform/bionic/macros.h"
+#include "platform/bionic/page.h"
 #include "private/bionic_ssp.h"
 #include "private/bionic_tls.h"
 #include "private/KernelArgumentBlock.h"
@@ -202,6 +204,9 @@ __attribute__((constructor(1))) static void __libc_preinit() {
   // The linker has initialized its copy of the global stack_chk_guard, and filled in the main
   // thread's TLS slot with that value. Initialize the local global stack guard with its value.
   __stack_chk_guard = reinterpret_cast<uintptr_t>(__get_tls()[TLS_SLOT_STACK_GUARD]);
+  if (mprotect(&__stack_chk_guard, max_android_page_size(), PROT_READ) == -1) {
+    async_safe_fatal("mprotect __stack_chk_guard: %m");
+  }
 
   __libc_preinit_impl();
 }

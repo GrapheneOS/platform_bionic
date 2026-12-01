@@ -30,6 +30,7 @@
 
 #include "platform/bionic/mte.h"
 #include "private/bionic_tls.h"
+#include "utils.h"
 
 extern "C" pid_t gettid(); // glibc defines this but doesn't declare it anywhere.
 
@@ -96,6 +97,16 @@ TEST(stack_protector, global_guard) {
   // Bionic always has a global, even if it's using TLS.
   ASSERT_NE(0, gettid());
   ASSERT_NE(0U, __stack_chk_guard);
+  std::vector<map_record> maps;
+  ASSERT_TRUE(Maps::parse_maps(&maps));
+  uintptr_t addr = reinterpret_cast<uintptr_t>(untag_address(&__stack_chk_guard));
+  for (const auto& map : maps) {
+    if (map.addr_start <= addr && addr < map.addr_end) {
+      EXPECT_EQ(PROT_READ, map.perms);
+      return;
+    }
+  }
+  FAIL() << "missing global stack guard mapping";
 #else
   GTEST_SKIP() << "glibc doesn't have a global __stack_chk_guard";
 #endif

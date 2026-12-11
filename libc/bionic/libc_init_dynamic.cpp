@@ -112,8 +112,6 @@ static void init_prog_id(libc_globals* globals) {
     flags = GLOBAL_FLAG_DISABLE_HARDENED_MALLOC;
   }
 
-#undef IS
-
   if (is_debuggable_build()) {
     const char* basename = __gnu_basename(exe_path);
     static const char propName[] = "persist.device_config.memory_safety_native.hardened_malloc.mode_override.process.";
@@ -129,6 +127,13 @@ static void init_prog_id(libc_globals* globals) {
       flags = 0;
     }
   }
+
+  // /vendor/bin/hw/gnssd is specific to Samsung GNSS implementation on Pixel devices
+  if (IS("/vendor/bin/hw/gnssd")) {
+    prog_id = PROG_GNSSD;
+  }
+
+#undef IS
 
   // libc_globals struct is write-protected
   globals->flags = flags;
